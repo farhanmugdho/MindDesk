@@ -44,11 +44,12 @@ body {
 }
 
 header {
+  min-height: 55vh;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 16px 5vw;
-  background: linear-gradient(#0006, #0000 45%, var(--bg)), var(--cover) center / cover;
+  padding: 20px 5vw;
+  background: linear-gradient(#0003, #0000 60%, var(--bg)), var(--cover) center 35% / cover;
   color: #fff;
   text-shadow: 0 1px 8px #000;
 }
