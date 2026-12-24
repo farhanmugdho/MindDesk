@@ -152,7 +152,6 @@ export function initMusic(): void {
     f.src = `https://www.youtube.com/embed/${v ? `${v[1]}?autoplay=1` : `videoseries?list=${l![1]}`}`;
     f.allow = 'autoplay; encrypted-media';
     f.referrerPolicy = 'strict-origin-when-cross-origin';
-    f.style.cssText = 'width:220px;height:200px';
     yp.replaceChildren(f);
   };
 

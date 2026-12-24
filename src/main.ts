@@ -25,7 +25,6 @@ app.innerHTML = `
       <input id="file" type="file" accept="image/*" hidden />
     </div>
   </nav>
-  <div><h1 id="hi"></h1><p>Lamp on. One task at a time.</p></div>
 </header>
 <main>
   <div id="home" class="page">
@@ -139,16 +138,11 @@ fileInput.onchange = () => {
   reader.readAsDataURL(f);
 };
 
-const h = new Date().getHours();
-byId('hi').textContent =
-  h < 5 ? 'Still up?' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-
 const route = (): void => {
   const id = (location.hash.slice(1) || 'home') as PageId;
   document.querySelectorAll<HTMLElement>('.page').forEach((x) => {
     x.hidden = x.id !== id;
   });
-  byId('hero').style.minHeight = id === 'home' ? '58vh' : '28vh';
   window.scrollTo(0, 0);
 };
 window.onhashchange = route;
