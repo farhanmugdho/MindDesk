@@ -1,0 +1,5 @@
+# GitHub Linguist: report the project's real languages (TypeScript + PHP).
+# The Vite entry shell, CSS and generated JSON are excluded from the language bar.
+index.html linguist-vendored
+src/styles.css linguist-vendored
+*.json linguist-generated
