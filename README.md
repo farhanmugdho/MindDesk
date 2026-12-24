@@ -1,5 +1,7 @@
 # MindDesk — Your Digital Study Companion
 
+Live: https://minddesk-ten.vercel.app
+
 A calm, single-page study workspace built with **TypeScript** (Vite frontend) and **PHP** (Vercel Serverless Function backend).
 
 ## Stack
