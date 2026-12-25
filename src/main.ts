@@ -28,12 +28,12 @@ app.innerHTML = `
 </header>
 <main>
   <div id="home" class="page">
-    <a class="tile" href="#timer"><i style="background:#ff6b00">⏱️</i>Focus Timer</a>
-    <a class="tile" href="#todo"><i style="background:#f4f2ee">✅</i>To-Do List</a>
-    <a class="tile" href="#music"><i style="background:#333">🎵</i>Music Player</a>
-    <a class="tile" href="#slides"><i style="background:#168a4a">👨‍🏫</i>Classroom Slides</a>
-    <a class="tile" href="#note"><i style="background:#fff">📝</i>Notes</a>
-    <a class="tile" href="#ai"><i style="background:#3b1d80">🤖</i>AI Assistant</a>
+    <a class="tile" href="#timer"><em>Productivity</em><img alt="" src="/tiles/timer.jpg" /><b>Focus Timer</b><small>Stay focused and get more done.</small></a>
+    <a class="tile" href="#todo"><em>Organize</em><img alt="" src="/tiles/todo.jpg" /><b>To-Do List</b><small>Plan your day with ease.</small></a>
+    <a class="tile" href="#music"><em>Entertainment</em><img alt="" src="/tiles/music.jpg" /><b>Music Player</b><small>Listen to your favorite music.</small></a>
+    <a class="tile" href="#slides"><em>Study</em><img alt="" src="/tiles/slides.jpg" /><b>Classroom Slides</b><small>Access your lecture slides.</small></a>
+    <a class="tile" href="#note"><em>Notes</em><img alt="" src="/tiles/note.jpg" /><b>Notes</b><small>Capture your thoughts.</small></a>
+    <a class="tile" href="#ai"><em>AI Assistant</em><img alt="" src="/tiles/ai.jpg" /><b>AI Assistant</b><small>Get help, anytime.</small></a>
   </div>
 
   <section id="timer" class="page" hidden>
