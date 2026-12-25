@@ -42,7 +42,11 @@ app.innerHTML = `
     <button id="dial" aria-label="Start or pause timer"><b></b></button>
     <div id="time">00:00:00</div>
     <p id="state">Tap the clock to start</p>
-    <button id="reset" type="button">Reset</button>
+    <label style="display:block;margin:8px 0;color:var(--mute)"><input id="ms" type="checkbox" /> Show milliseconds</label>
+    <div class="row" style="justify-content:center;margin-top:10px">
+      <button id="stop" type="button">Stop</button>
+      <button id="reset" type="button">Reset</button>
+    </div>
   </section>
 
   <section id="todo" class="page" hidden>
