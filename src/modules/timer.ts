@@ -8,6 +8,7 @@ export function initTimer(): void {
   let used = 0;
   let from = 0;
   let tick: number | undefined;
+  let stopped = false;
 
   const elapsed = (): number => used + (tick ? Date.now() - from : 0);
 
@@ -20,34 +21,44 @@ export function initTimer(): void {
     dial.style.setProperty('--a', `${(s % 60) * 6}deg`);
   };
 
-  const pause = (): void => {
-    if (!tick) return;
-    used += Date.now() - from;
-    window.clearInterval(tick);
-    tick = undefined;
-    state.textContent = 'Paused. Tap to resume';
-    show();
-  };
-
-  const reset = (): void => {
+  const halt = (): void => {
     if (tick) {
       used += Date.now() - from;
       window.clearInterval(tick);
       tick = undefined;
     }
+    show();
+  };
+
+  const pause = (): void => {
+    halt();
+    stopped = false;
+    state.textContent = 'Paused. Tap to resume';
+  };
+
+  const stop = (): void => {
+    halt();
+    stopped = true;
+    state.textContent = 'Stopped at ' + time.textContent + '. Tap the clock to start again';
+  };
+
+  const reset = (): void => {
+    halt();
     used = 0;
+    stopped = false;
     show();
     state.textContent = 'Tap the clock to start';
   };
 
   dial.onclick = (): void => {
     if (tick) return pause();
+    if (stopped) reset();
     from = Date.now();
     tick = window.setInterval(show, 31);
     state.textContent = 'Focusing. Tap to pause';
   };
 
-  byId<HTMLButtonElement>('stop').onclick = reset;
+  byId<HTMLButtonElement>('stop').onclick = stop;
   byId<HTMLButtonElement>('reset').onclick = reset;
 
   show();
