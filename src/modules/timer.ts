@@ -17,7 +17,7 @@ export function initTimer(): void {
     const s = Math.floor(ms / 1000);
     const parts = [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60];
     const text = parts.map((v) => String(v).padStart(2, '0')).join(':');
-    time.textContent = text + '.' + String(Math.floor(ms % 1000)).padStart(3, '0');
+    time.textContent = text + '.' + String(Math.floor((ms % 1000) / 10)).padStart(2, '0');
     dial.style.setProperty('--a', `${(s % 60) * 6}deg`);
   };
 

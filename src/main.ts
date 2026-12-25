@@ -40,7 +40,7 @@ app.innerHTML = `
     <div class="back-row"><a class="back" href="#home">← Back</a></div>
     <h2>Focus Timer</h2>
     <button id="dial" aria-label="Start or pause timer"><b></b></button>
-    <div id="time">00:00:00.000</div>
+    <div id="time">00:00:00.00</div>
     <p id="state">Tap the clock to start</p>
     <div class="row" style="justify-content:center;margin-top:10px">
       <button id="stop" type="button">Stop</button>
