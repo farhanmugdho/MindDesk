@@ -1,6 +1,5 @@
 export type Theme = 'night' | 'rain' | 'forest' | 'paper';
-export type PageId = 'home' | 'timer' | 'todo' | 'music' | 'slides' | 'note' | 'ai';
-export type MusicTab = 'asmr' | 'spot' | 'yt';
+export type PageId = 'home' | 'timer' | 'todo' | 'music' | 'nature' | 'spotify' | 'slides' | 'note' | 'ai';
 export type SoundKind = 'birds' | 'rain' | 'stream' | 'fire';
 
 export interface Todo {

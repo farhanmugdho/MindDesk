@@ -1,6 +1,6 @@
 import { byId } from '../dom';
 import { load, save } from '../storage';
-import type { MusicTab, SoundKind } from '../types';
+import type { SoundKind } from '../types';
 
 let ac: AudioContext | undefined;
 let gain: GainNode | undefined;
@@ -12,11 +12,7 @@ function quiet(): void {
   if (timer !== undefined) window.clearInterval(timer);
   timer = undefined;
   if (src) {
-    try {
-      src.stop();
-    } catch {
-      // already stopped
-    }
+    try { src.stop(); } catch { /* already stopped */ }
     src = undefined;
   }
   now = null;
@@ -105,9 +101,6 @@ function embedSpotify(url: string): boolean {
 
 export function initMusic(): void {
   const vol = byId<HTMLInputElement>('vol');
-  const player = byId('player');
-  const yp = byId('yp');
-  const tabs = document.querySelectorAll<HTMLButtonElement>('#tabs button');
 
   document.querySelectorAll<HTMLButtonElement>('[data-s]').forEach((b) => {
     b.onclick = () => {
@@ -126,35 +119,6 @@ export function initMusic(): void {
     if (gain) gain.gain.value = Number(vol.value);
   };
 
-  tabs.forEach((b) => {
-    b.onclick = () => {
-      quiet();
-      player.replaceChildren();
-      yp.replaceChildren();
-      tabs.forEach((x) => x.classList.toggle('on', x === b));
-      (['asmr', 'spot', 'yt'] as MusicTab[]).forEach((id) => {
-        byId(id).hidden = id !== b.dataset.t;
-      });
-      if (b.dataset.t === 'spot') embedSpotify(load<string>('spotify', ''));
-    };
-  });
-
-  byId<HTMLFormElement>('yf').onsubmit = (e) => {
-    e.preventDefault();
-    const u = byId<HTMLInputElement>('yu').value;
-    const v = u.match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{11})/);
-    const l = u.match(/list=([\w-]+)/);
-    if (!v && !l) {
-      alert('Paste a YouTube video or playlist link.');
-      return;
-    }
-    const f = document.createElement('iframe');
-    f.src = `https://www.youtube.com/embed/${v ? `${v[1]}?autoplay=1` : `videoseries?list=${l![1]}`}`;
-    f.allow = 'autoplay; encrypted-media';
-    f.referrerPolicy = 'strict-origin-when-cross-origin';
-    yp.replaceChildren(f);
-  };
-
   embedSpotify(load<string>('spotify', ''));
 
   byId<HTMLFormElement>('sf').onsubmit = (e) => {
@@ -162,5 +126,22 @@ export function initMusic(): void {
     if (!embedSpotify(byId<HTMLInputElement>('su').value)) {
       alert('Paste a Spotify playlist, album or track link.');
     }
+  };
+
+  const gq = byId<HTMLInputElement>('gq');
+  const gl = byId<HTMLAnchorElement>('gl');
+  const googleUrl = (q: string): string =>
+    `https://www.google.com/search?q=${encodeURIComponent(q.trim() || 'calming natural sounds for study')}`;
+  gq.oninput = () => { gl.href = googleUrl(gq.value); };
+  byId<HTMLFormElement>('gf').onsubmit = (e) => {
+    e.preventDefault();
+    window.open(googleUrl(gq.value), '_blank', 'noopener,noreferrer');
+  };
+
+  byId<HTMLFormElement>('qf').onsubmit = (e) => {
+    e.preventDefault();
+    const q = byId<HTMLInputElement>('sq').value.trim();
+    if (!q) return;
+    window.open(`https://open.spotify.com/search/${encodeURIComponent(q)}`, '_blank', 'noopener,noreferrer');
   };
 }

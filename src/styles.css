@@ -108,7 +108,7 @@ button.on { background: var(--acc); color: var(--bg); }
 
 .row input { flex: 1; min-width: 0; }
 
-#time { font: 84px Georgia, serif; color: var(--acc); text-align: center; }
+#time { font: clamp(30px, 5vw, 66px) Georgia, serif; color: var(--acc); text-align: center; }
 
 ul {
   list-style: none;
@@ -211,3 +211,64 @@ a { color: var(--acc); }
 }
 
 .btn { cursor: pointer; color: var(--acc); }
+
+/* Back link pinned to the top-left of every tool page */
+.back-row { display: flex; align-items: center; gap: 12px; margin: -6px 0 14px; }
+.page > a.back, .page > .back-row > a.back {
+  display: inline-block;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--acc);
+  text-decoration: none;
+  font-weight: 600;
+}
+.page > a.back:hover, .page > .back-row > a.back:hover { background: var(--acc); color: var(--bg); }
+.page > .back-row > a:not(.back) { font-size: 13px; }
+
+.chip {
+  display: inline-block;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  text-decoration: none;
+  font-size: 13px;
+}
+.chip:hover { border-color: var(--acc); background: var(--acc); color: var(--bg); }
+
+/* Square tool cards (Music chooser & Natural Sounds) */
+.tool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 16px;
+}
+.tool-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1 / 1;
+  gap: 6px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--ink);
+  text-decoration: none;
+  text-align: center;
+  cursor: pointer;
+  font: inherit;
+}
+.tool-card:hover, .tool-card.on { border-color: var(--acc); }
+.tool-card.on { box-shadow: 0 0 0 2px var(--acc) inset; }
+.tool-card i {
+  display: block;
+  width: 72px;
+  height: 72px;
+  margin-bottom: 8px;
+  border-radius: 20px;
+  font: normal 38px / 72px system-ui;
+}
+.tool-card span { font-size: 17px; font-weight: 600; }
+.tool-card small { color: var(--mute); }

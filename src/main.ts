@@ -37,12 +37,11 @@ app.innerHTML = `
   </div>
 
   <section id="timer" class="page" hidden>
-    <a href="#home">← Home</a>
+    <a class="back" href="#home">← Back</a>
     <h2>Focus Timer</h2>
     <button id="dial" aria-label="Start or pause timer"><b></b></button>
-    <div id="time">00:00:00</div>
+    <div id="time">00:00:00.000</div>
     <p id="state">Tap the clock to start</p>
-    <label style="display:block;margin:8px 0;color:var(--mute)"><input id="ms" type="checkbox" /> Show milliseconds</label>
     <div class="row" style="justify-content:center;margin-top:10px">
       <button id="stop" type="button">Stop</button>
       <button id="reset" type="button">Reset</button>
@@ -50,61 +49,81 @@ app.innerHTML = `
   </section>
 
   <section id="todo" class="page" hidden>
-    <a href="#home">← Home</a>
+    <a class="back" href="#home">← Back</a>
     <h2>My Plans</h2>
     <form id="tf" class="row"><input id="ti" placeholder="Add a task" required /><button type="submit">Add</button></form>
     <ul id="list"></ul>
   </section>
 
   <section id="music" class="page" hidden>
-    <a href="#home">← Home</a>
-    <h2>Music Player</h2>
-    <div class="row" id="tabs">
-      <button data-t="asmr" class="on" type="button">Nature sounds</button>
-      <button data-t="spot" type="button">Spotify</button>
-      <button data-t="yt" type="button">YouTube</button>
-    </div>
-    <div id="asmr">
-      <div class="row">
-        <button data-s="birds" type="button">Birds</button>
-        <button data-s="rain" type="button">Rain</button>
-        <button data-s="stream" type="button">Stream</button>
-        <button data-s="fire" type="button">Fireplace</button>
-      </div>
-      <label>Volume <input id="vol" type="range" min="0" max="1" step=".05" value=".5" /></label>
-    </div>
-    <div id="spot" hidden>
-      <form id="sf" class="row"><input id="su" placeholder="Paste a Spotify playlist link" required /><button type="submit">Load</button></form>
-      <small>Log in to Spotify in this browser to hear full tracks.</small>
-      <div id="player"></div>
-    </div>
-    <div id="yt" hidden>
-      <form id="yf" class="row"><input id="yu" placeholder="Paste a YouTube link" required /><button type="submit">Play</button></form>
-      <div id="yp"></div>
+    <a class="back" href="#home">← Back</a>
+    <h2>Music</h2>
+    <div class="tool-grid">
+      <a class="tool-card" href="#nature"><i style="background:#2f6b4f">🌿</i><span>Natural Sounds</span><small>Calming nature tunes</small></a>
+      <a class="tool-card" href="#spotify"><i style="background:#1db954">♫</i><span>Spotify</span><small>Your playlists & songs</small></a>
     </div>
   </section>
 
+  <section id="nature" class="page" hidden>
+    <div class="back-row">
+      <a class="back" href="#home">← Back</a>
+      <a href="#music">Music tools</a>
+    </div>
+    <h2>Natural Sounds</h2>
+    <p><small>Click a sound to play calming nature tunes, or search Google for more.</small></p>
+    <div class="tool-grid">
+      <button class="tool-card" data-s="birds" type="button"><i style="background:#f0c45a">🐦</i><span>Birds</span><small>Morning chirps</small></button>
+      <button class="tool-card" data-s="rain" type="button"><i style="background:#5aa7d6">🌧️</i><span>Rain</span><small>Soft rainfall</small></button>
+      <button class="tool-card" data-s="stream" type="button"><i style="background:#4fb3a2">💧</i><span>Stream</span><small>Flowing water</small></button>
+      <button class="tool-card" data-s="fire" type="button"><i style="background:#e07a3f">🔥</i><span>Fireplace</span><small>Warm crackle</small></button>
+    </div>
+    <label style="display:block;margin-top:16px">Volume <input id="vol" type="range" min="0" max="1" step=".05" value=".5" /></label>
+    <form id="gf" class="row" style="margin-top:16px"><input id="gq" placeholder="Find calming nature tunes on Google" value="calming natural sounds for study" /><button type="submit">Search Google</button></form>
+    <a id="gl" href="https://www.google.com/search?q=calming+natural+sounds+for+study" target="_blank" rel="noopener noreferrer"><small>Open Google nature sounds ↗</small></a>
+  </section>
+
+  <section id="spotify" class="page" hidden>
+    <div class="back-row">
+      <a class="back" href="#home">← Back</a>
+      <a href="#music">Music tools</a>
+    </div>
+    <h2>Spotify</h2>
+    <p><small>Search for different songs on Spotify, or paste a link to play here.</small></p>
+    <form id="qf" class="row"><input id="sq" placeholder="Search songs, artists or playlists on Spotify" /><button type="submit">Find songs</button></form>
+    <div class="row"><a class="chip" href="https://open.spotify.com/search/lofi%20study" target="_blank" rel="noopener noreferrer">Lo-fi study</a><a class="chip" href="https://open.spotify.com/search/calm" target="_blank" rel="noopener noreferrer">Calm</a><a class="chip" href="https://open.spotify.com/search/focus" target="_blank" rel="noopener noreferrer">Focus</a><a class="chip" href="https://open.spotify.com/search/nature%20sounds" target="_blank" rel="noopener noreferrer">Nature sounds</a></div>
+    <form id="sf" class="row"><input id="su" placeholder="Paste a Spotify playlist, album, or track link" required /><button type="submit">Load player</button></form>
+    <small>Log in to Spotify in this browser to hear full tracks.</small>
+    <div id="player"></div>
+  </section>
+
   <section id="slides" class="page" hidden>
-    <a href="#home">← Home</a>
+    <a class="back" href="#home">← Back</a>
     <h2>Classroom Slides</h2>
     <label class="btn">+ Add<input id="add" type="file" accept=".pdf,.pptx,.txt" multiple hidden /></label>
     <ul id="files"></ul>
   </section>
 
   <section id="note" class="page" hidden>
-    <a href="#home">← Home</a>
+    <a class="back" href="#home">← Back</a>
     <h2>Notes</h2>
     <div class="row">
       <button id="new" type="button">+ Add</button>
       <select id="notes" aria-label="Note"></select>
+      <button id="ren" type="button">Rename</button>
       <button id="del" type="button">Delete</button>
+    </div>
+    <div id="name-box" class="row" hidden>
+      <small style="align-self:center">Name your note:</small>
+      <input id="nn" placeholder="Note name" />
+      <button id="ns" type="button">Save name</button>
+      <button id="nc" type="button">Cancel</button>
     </div>
     <div class="row"><input id="nt" placeholder="Title" /></div>
     <textarea id="nb" placeholder="Write your note"></textarea>
   </section>
 
   <section id="ai" class="page" hidden>
-    <a href="#home">← Home</a>
+    <a class="back" href="#home">← Back</a>
     <h2>AI Assistant</h2>
     <div class="row"><select id="ctx" aria-label="Slide to use"></select></div>
     <div id="chat"><p><small>Pick a slide, then ask me to summarize or explain it.</small></p></div>
@@ -143,7 +162,8 @@ fileInput.onchange = () => {
 };
 
 const route = (): void => {
-  const id = (location.hash.slice(1) || 'home') as PageId;
+  const raw = location.hash.slice(1) || 'home';
+  const id = (document.getElementById(raw) ? raw : 'home') as PageId;
   document.querySelectorAll<HTMLElement>('.page').forEach((x) => {
     x.hidden = x.id !== id;
   });
