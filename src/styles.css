@@ -213,7 +213,7 @@ a { color: var(--acc); }
 .btn { cursor: pointer; color: var(--acc); }
 
 /* Back link pinned to the top-left of every tool page */
-.back-row { display: flex; align-items: center; gap: 12px; margin: -6px 0 14px; }
+.back-row { display: flex; align-items: center; justify-content: flex-start; gap: 12px; text-align: left; margin: -6px 0 14px; }
 .page > a.back, .page > .back-row > a.back {
   display: inline-block;
   padding: 6px 12px;

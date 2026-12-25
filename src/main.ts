@@ -37,7 +37,7 @@ app.innerHTML = `
   </div>
 
   <section id="timer" class="page" hidden>
-    <a class="back" href="#home">← Back</a>
+    <div class="back-row"><a class="back" href="#home">← Back</a></div>
     <h2>Focus Timer</h2>
     <button id="dial" aria-label="Start or pause timer"><b></b></button>
     <div id="time">00:00:00.000</div>
