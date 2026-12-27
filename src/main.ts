@@ -48,10 +48,10 @@ app.innerHTML = `
     </div>
   </section>
 
-  <section id="todo" class="page" hidden>
-    <a class="back" href="#home">← Back</a>
+    <section id="todo" class="page" hidden>
+    <a class="back" href="#home">&#8592; Back</a>
     <h2>My Plans</h2>
-    <form id="tf" class="row"><input id="ti" placeholder="Add a task" required /><button type="submit">Add</button></form>
+    <button id="addTask" class="add-square" type="button">+Add</button>
     <ul id="list"></ul>
   </section>
 

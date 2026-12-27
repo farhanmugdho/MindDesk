@@ -4,8 +4,7 @@ import type { Todo } from '../types';
 
 export function initTodos(): void {
   const list = byId<HTMLUListElement>('list');
-  const form = byId<HTMLFormElement>('tf');
-  const input = byId<HTMLInputElement>('ti');
+  const add = byId<HTMLButtonElement>('addTask');
   let todos = load<Todo[]>('todos', []);
 
   const draw = (): void => {
@@ -22,7 +21,7 @@ export function initTodos(): void {
       const span = document.createElement('span');
       span.textContent = t.text;
 
-      const del = button('×', 'Delete task');
+      const del = button('A-', 'Delete task');
       del.onclick = () => {
         todos.splice(i, 1);
         draw();
@@ -36,10 +35,10 @@ export function initTodos(): void {
     save('todos', todos);
   };
 
-  form.onsubmit = (e) => {
-    e.preventDefault();
-    todos.push({ text: input.value, done: false });
-    input.value = '';
+  add.onclick = () => {
+    const text = window.prompt('Add a task:');
+    if (!text || !text.trim()) return;
+    todos.push({ text: text.trim(), done: false });
     draw();
   };
 

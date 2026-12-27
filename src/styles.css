@@ -145,6 +145,38 @@ iframe { border: 0; width: 100%; height: 460px; border-radius: 12px; }
   grid-column: 1 / -1;
 }
 
+/* My Plans: remove outer layered box and use a square add control */
+#todo {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding-left: 0;
+  padding-right: 0;
+  min-height: auto;
+}
+
+.add-square {
+  width: 110px;
+  height: 110px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 6px 0 18px;
+  padding: 0;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font: 600 16px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.add-square:hover {
+  border-color: var(--acc);
+  color: var(--acc);
+}
+
 [hidden] { display: none !important; }
 
 a { color: var(--acc); }
