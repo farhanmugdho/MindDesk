@@ -1,113 +1,159 @@
 ﻿import { byId, button } from '../dom';
-import { load, save } from '../storage';
+import { load } from '../storage';
 
-type NoteItem =
-  | { kind: 'text'; name: string; text: string; savedAt: string }
-  | { kind: 'pdf'; name: string; data: string; savedAt: string };
+interface SavedPdf {
+  id?: number;
+  name: string;
+  blob: Blob;
+  savedAt: string;
+}
+
+interface LegacyPdf {
+  name: string;
+  data: string;
+  savedAt: string;
+}
+
+const DB_NAME = 'minddesk-pdfs';
+const STORE = 'files';
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE)) {
+        db.createObjectStore(STORE, { keyPath: 'id', autoIncrement: true });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function getAllPdfs(): Promise<SavedPdf[]> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readonly');
+    const req = tx.objectStore(STORE).getAll();
+    req.onsuccess = () => resolve(req.result as SavedPdf[]);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function putPdf(pdf: SavedPdf): Promise<void> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).add(pdf);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function deletePdf(id: number): Promise<void> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+function dataUrlToBlob(dataUrl: string): Blob | null {
+  try {
+    const [head, body] = dataUrl.split(',');
+    if (!body) return null;
+    const mime = /data:([^;]+)/.exec(head)?.[1] || 'application/pdf';
+    const bin = atob(body);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+  } catch {
+    return null;
+  }
+}
+
+async function migrateLegacy(): Promise<void> {
+  const oldPdfs = load<LegacyPdf[]>('pdfNotes', []);
+  const oldItems = load<{ kind: string; name: string; data?: string }[]>('noteItems', []);
+  const legacy = [
+    ...oldPdfs,
+    ...oldItems.filter((x) => x.kind === 'pdf' && x.data).map((x) => ({ name: x.name, data: x.data as string, savedAt: '' })),
+  ];
+  for (const item of legacy) {
+    const blob = dataUrlToBlob(item.data);
+    if (blob) await putPdf({ name: item.name, blob, savedAt: item.savedAt || new Date().toISOString() });
+  }
+  if (legacy.length) {
+    localStorage.removeItem('pdfNotes');
+    localStorage.removeItem('noteItems');
+  }
+}
 
 export function initNotes(): void {
   const add = byId<HTMLButtonElement>('addNote');
-  const composer = byId<HTMLDivElement>('noteComposer');
-  const text = byId<HTMLTextAreaElement>('noteText');
   const fileInput = byId<HTMLInputElement>('noteFile');
-  const saveBtn = byId<HTMLButtonElement>('saveNote');
-  const cancelBtn = byId<HTMLButtonElement>('cancelNote');
   const list = byId<HTMLUListElement>('noteList');
-
-  const stored = load<NoteItem[]>('noteItems', []);
-  const oldPdf = load<{ name: string; data: string; savedAt: string }[]>('pdfNotes', []);
-  let notes: NoteItem[] = stored.length
-    ? stored
-    : oldPdf.map((n) => ({ kind: 'pdf', name: n.name, data: n.data, savedAt: n.savedAt }));
+  let urls: string[] = [];
+  let notes: SavedPdf[] = [];
 
   const draw = (): void => {
-    const items = notes.map((note, i) => {
+    urls.forEach((u) => URL.revokeObjectURL(u));
+    urls = [];
+
+    const items = notes.map((note) => {
       const li = document.createElement('li');
-      li.className = 'file-item';
 
-      const left = document.createElement('div');
-      left.className = 'file-main';
-
-      if (note.kind === 'pdf') {
+      const span = document.createElement('span');
+      if (note.id !== undefined) {
+        const url = URL.createObjectURL(note.blob);
+        urls.push(url);
         const link = document.createElement('a');
-        link.href = note.data;
+        link.href = url;
         link.target = '_blank';
         link.rel = 'noopener';
         link.download = note.name;
-        link.textContent = note.name;
-        link.className = 'file-link';
-        const meta = document.createElement('small');
-        meta.textContent = 'Saved PDF';
-        left.append(link, meta);
+        link.textContent = `${note.name} (PDF)`;
+        span.append(link);
       } else {
-        const title = document.createElement('span');
-        title.textContent = note.name;
-        const meta = document.createElement('small');
-        meta.textContent = note.text;
-        left.append(title, meta);
+        span.textContent = `${note.name} (PDF)`;
       }
 
-      const del = button('A-', 'Delete note');
-      del.onclick = () => {
-        notes.splice(i, 1);
+      const del = button('A-', 'Delete PDF');
+      del.onclick = async () => {
+        if (note.id !== undefined) await deletePdf(note.id);
+        notes = notes.filter((n) => n !== note);
         draw();
       };
 
-      li.append(left, del);
+      li.append(span, del);
       return li;
     });
     list.replaceChildren(...items);
-    save('noteItems', notes);
   };
 
-  const closeComposer = (): void => {
-    composer.hidden = true;
-    text.value = '';
-    fileInput.value = '';
-  };
+  add.onclick = () => fileInput.click();
 
-  const readAsDataUrl = (file: File): Promise<string> =>
-    new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(file);
-    });
-
-  add.onclick = () => {
-    composer.hidden = false;
-    text.focus();
-  };
-
-  saveBtn.onclick = async () => {
-    const value = text.value.trim();
+  fileInput.onchange = async () => {
     const files = Array.from(fileInput.files ?? []).filter(
       (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
     );
-
-    if (!value && files.length === 0) {
-      text.focus();
-      return;
-    }
-
     for (const file of files) {
-      const data = await readAsDataUrl(file);
-      notes.push({ kind: 'pdf', name: file.name, data, savedAt: new Date().toISOString() });
+      const pdf: SavedPdf = { name: file.name, blob: file, savedAt: new Date().toISOString() };
+      await putPdf(pdf);
+      notes.push(pdf);
     }
-
-    if (value) {
-      notes.push({
-        kind: 'text',
-        name: value.split('\n')[0].slice(0, 60) || 'Note',
-        text: value,
-        savedAt: new Date().toISOString(),
-      });
-    }
-
-    draw();
-    closeComposer();
+    fileInput.value = '';
+    await refresh();
   };
 
-  cancelBtn.onclick = closeComposer;
-  draw();
+  const refresh = async (): Promise<void> => {
+    await migrateLegacy();
+    notes = await getAllPdfs();
+    draw();
+  };
+
+  void refresh();
 }

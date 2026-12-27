@@ -173,40 +173,8 @@ iframe { border: 0; width: 100%; height: 460px; border-radius: 12px; }
   height: 220px;
 }
 
-.composer-help {
-  display: block;
-  margin-top: 10px;
-}
-
-#noteFile {
-  max-width: 100%;
-}
-
-.file-list {
-  margin-top: 8px;
-  max-height: 420px;
-}
-
-.file-item {
-  align-items: center;
-  gap: 12px;
-}
-
-.file-main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: 1;
-  min-width: 0;
-}
-
-.file-link {
-  color: var(--ink);
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-
-.file-link:hover { color: var(--acc); }
+#noteList a { color: var(--ink); text-decoration: none; }
+#noteList a:hover { color: var(--acc); }
 
 .add-square {
   width: 110px;

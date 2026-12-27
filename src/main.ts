@@ -111,20 +111,11 @@ app.innerHTML = `
     <ul id="files"></ul>
   </section>
 
-    <section id="note" class="page" hidden>
+      <section id="note" class="page" hidden>
     <a class="back" href="#home">&#8592; Back</a>
     <h2>Notes</h2>
     <button id="addNote" class="add-square" type="button">+Add</button>
-    <div id="noteComposer" class="composer" hidden>
-      <label class="composer-label" for="noteText">Write your note</label>
-      <textarea id="noteText" class="composer-area" placeholder="Write a note..."></textarea>
-      <div class="row" style="margin:10px 0 0; align-items:center">
-        <input id="noteFile" type="file" accept="application/pdf,.pdf" />
-        <button id="saveNote" type="button">Save</button>
-        <button id="cancelNote" type="button">Cancel</button>
-      </div>
-      <small class="composer-help">You can save text, a PDF from your desktop, or both.</small>
-    </div>
+    <input id="noteFile" type="file" accept="application/pdf,.pdf" multiple hidden />
     <ul id="noteList"></ul>
   </section>
 
