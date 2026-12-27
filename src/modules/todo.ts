@@ -28,6 +28,7 @@ export function initTodos(): void {
   // Plans saved before dates were recorded get today's date/time.
   const now = new Date().toISOString();
   for (const t of todos) if (!t.savedAt) t.savedAt = now;
+  let editingIndex: number | null = null;
 
   const draw = (): void => {
     const items = todos.map((t, i) => {
@@ -53,14 +54,18 @@ export function initTodos(): void {
       date.textContent = 'Saved on ' + formatSaved(t.savedAt ?? now);
       span.append(date);
 
+      const edit = button('Edit', 'Edit plan');
+      edit.onclick = () => openComposer(i);
+
       const del = button('A-', 'Delete task');
       del.onclick = () => {
         todos.splice(i, 1);
+        if (editingIndex === i) editingIndex = null;
         draw();
       };
 
       li.className = t.done ? 'done' : '';
-      li.append(check, span, del);
+      li.append(check, span, edit, del);
       return li;
     });
     list.replaceChildren(...items);
@@ -70,13 +75,23 @@ export function initTodos(): void {
   const closeComposer = (): void => {
     composer.hidden = true;
     text.value = '';
+    editingIndex = null;
   };
 
-  add.onclick = () => {
-    label.textContent = 'Write your plan - ' + formatSaved(new Date().toISOString());
+  const openComposer = (index: number | null): void => {
+    editingIndex = index;
+    if (index !== null && todos[index]) {
+      label.textContent = 'Edit your plan - ' + formatSaved(todos[index].savedAt ?? now);
+      text.value = todos[index].text;
+    } else {
+      label.textContent = 'Write your plan - ' + formatSaved(new Date().toISOString());
+      text.value = '';
+    }
     composer.hidden = false;
     text.focus();
   };
+
+  add.onclick = () => openComposer(null);
 
   saveBtn.onclick = () => {
     const value = text.value.trim();
@@ -84,7 +99,13 @@ export function initTodos(): void {
       text.focus();
       return;
     }
-    todos.push({ text: value, done: false, savedAt: new Date().toISOString() });
+    const savedAt = new Date().toISOString();
+    if (editingIndex !== null && todos[editingIndex]) {
+      todos[editingIndex].text = value;
+      todos[editingIndex].savedAt = savedAt;
+    } else {
+      todos.push({ text: value, done: false, savedAt });
+    }
     draw();
     closeComposer();
   };
