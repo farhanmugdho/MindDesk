@@ -75,7 +75,6 @@ app.innerHTML = `
     <section id="nature" class="page" hidden>
     <div class="back-row">
       <a class="back" href="#home">&#8592; Back</a>
-      <a href="#music">Music tools</a>
     </div>
     <h2>Beautiful Nature Music</h2>
     <p><small>Pick a calming piano &amp; nature track to play.</small></p>
@@ -90,7 +89,6 @@ app.innerHTML = `
   <section id="spotify" class="page" hidden>
     <div class="back-row">
       <a class="back" href="#home">← Back</a>
-      <a href="#music">Music tools</a>
     </div>
     <h2>Spotify</h2>
     <p><small>Search for different songs on Spotify, or paste a link to play here.</small></p>
