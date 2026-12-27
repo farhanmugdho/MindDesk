@@ -68,7 +68,7 @@ app.innerHTML = `
     <h2>Music</h2>
     <div class="tool-grid">
       <a class="tool-card" href="#nature"><i style="background:#2f6b4f">🌿</i><span>Natural Sounds</span><small>Calming nature tunes</small></a>
-      <a class="tool-card" href="#spotify"><i style="background:#1db954">♫</i><span>Spotify</span><small>Your playlists & songs</small></a>
+      <a class="tool-card" href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer"><i style="background:#1db954">♫</i><span>Spotify</span><small>Your playlists & songs</small></a>
     </div>
   </section>
 
