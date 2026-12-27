@@ -78,14 +78,13 @@ app.innerHTML = `
       <a href="#music">Music tools</a>
     </div>
     <h2>Beautiful Nature Music</h2>
-    <p><small>Pick a calming piano &amp; nature track to play, or search Google for more.</small></p>
+    <p><small>Pick a calming piano &amp; nature track to play.</small></p>
     <div id="natureGrid" class="tool-grid nature-grid"></div>
     <div class="row" style="margin-top:18px; align-items:center">
       <a id="natureOpen" class="chip" href="https://www.youtube.com/watch?v=Ejv96a_QwP4" target="_blank" rel="noopener noreferrer">Open on YouTube</a>
     </div>
     <iframe id="naturePlayer" title="Nature music player" allow="autoplay; encrypted-media"></iframe>
-    <form id="gf" class="row" style="margin-top:16px"><input id="gq" placeholder="Find beautiful nature music on Google" value="beautiful relaxing nature music with piano" /><button type="submit">Search Google</button></form>
-    <a id="gl" href="https://www.google.com/search?q=beautiful+relaxing+nature+music+with+piano" target="_blank" rel="noopener noreferrer"><small>Open Google nature music &#8599;</small></a>
+
   </section>
 
   <section id="spotify" class="page" hidden>

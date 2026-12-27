@@ -10,12 +10,12 @@ interface NatureTrack {
 }
 
 const NATURE_TRACKS: NatureTrack[] = [
-  { id: 'Ejv96a_QwP4', title: 'Calm Piano & Nature', subtitle: 'Soft piano, forest ambience', color: '#2f6b4f', icon: '🎹' },
-  { id: 'HZz1j70nXZA', title: 'Peaceful Instrumental', subtitle: 'Beautiful nature scenery', color: '#5aa7d6', icon: '🌿' },
-  { id: 'BFTbRCDLWmw', title: 'The Sounds of Spring', subtitle: 'Tim Janis · flute, harp & violin', color: '#4fb3a2', icon: '🌸' },
-  { id: 'f1OpMK24K-k', title: 'Autumn Forest Serenity', subtitle: 'Piano & woodland sounds', color: '#e07a3f', icon: '🍂' },
-  { id: 'crUIUFkkhc4', title: 'November Woodland', subtitle: 'Quiet piano melodies', color: '#7d5ba6', icon: '🌲' },
-  { id: 'G0PX3Ir6QOU', title: 'November Forest Ambience', subtitle: 'Relaxing piano in 4K', color: '#c48b3b', icon: '🍁' },
+  { id: 'Ejv96a_QwP4', title: 'Calm Piano & Nature', subtitle: 'Soft piano, forest ambience', color: '#2f6b4f', icon: 'P' },
+  { id: 'HZz1j70nXZA', title: 'Peaceful Instrumental', subtitle: 'Beautiful nature scenery', color: '#5aa7d6', icon: 'N' },
+  { id: 'BFTbRCDLWmw', title: 'The Sounds of Spring', subtitle: 'Tim Janis - flute, harp, violin', color: '#4fb3a2', icon: 'S' },
+  { id: 'f1OpMK24K-k', title: 'Autumn Forest Serenity', subtitle: 'Piano & woodland sounds', color: '#e07a3f', icon: 'A' },
+  { id: 'crUIUFkkhc4', title: 'November Woodland', subtitle: 'Quiet piano melodies', color: '#7d5ba6', icon: 'W' },
+  { id: 'G0PX3Ir6QOU', title: 'November Forest Ambience', subtitle: 'Relaxing piano in 4K', color: '#c48b3b', icon: 'K' },
 ];
 
 function embedSpotify(url: string): boolean {
@@ -74,16 +74,6 @@ export function initMusic(): void {
     if (!embedSpotify(byId<HTMLInputElement>('su').value)) {
       alert('Paste a Spotify playlist, album or track link.');
     }
-  };
-
-  const gq = byId<HTMLInputElement>('gq');
-  const gl = byId<HTMLAnchorElement>('gl');
-  const googleUrl = (q: string): string =>
-    `https://www.google.com/search?q=${encodeURIComponent(q.trim() || 'beautiful relaxing nature music')}`;
-  gq.oninput = () => { gl.href = googleUrl(gq.value); };
-  byId<HTMLFormElement>('gf').onsubmit = (e) => {
-    e.preventDefault();
-    window.open(googleUrl(gq.value), '_blank', 'noopener,noreferrer');
   };
 
   byId<HTMLFormElement>('qf').onsubmit = (e) => {
