@@ -111,23 +111,21 @@ app.innerHTML = `
     <ul id="files"></ul>
   </section>
 
-  <section id="note" class="page" hidden>
-    <a class="back" href="#home">← Back</a>
+    <section id="note" class="page" hidden>
+    <a class="back" href="#home">&#8592; Back</a>
     <h2>Notes</h2>
-    <div class="row">
-      <button id="new" type="button">+ Add</button>
-      <select id="notes" aria-label="Note"></select>
-      <button id="ren" type="button">Rename</button>
-      <button id="del" type="button">Delete</button>
+    <button id="addNote" class="add-square" type="button">+Add</button>
+    <div id="noteComposer" class="composer" hidden>
+      <label class="composer-label" for="noteText">Write your note</label>
+      <textarea id="noteText" class="composer-area" placeholder="Write a note..."></textarea>
+      <div class="row" style="margin:10px 0 0; align-items:center">
+        <input id="noteFile" type="file" accept="application/pdf,.pdf" />
+        <button id="saveNote" type="button">Save</button>
+        <button id="cancelNote" type="button">Cancel</button>
+      </div>
+      <small class="composer-help">You can save text, a PDF from your desktop, or both.</small>
     </div>
-    <div id="name-box" class="row" hidden>
-      <small style="align-self:center">Name your note:</small>
-      <input id="nn" placeholder="Note name" />
-      <button id="ns" type="button">Save name</button>
-      <button id="nc" type="button">Cancel</button>
-    </div>
-    <div class="row"><input id="nt" placeholder="Title" /></div>
-    <textarea id="nb" placeholder="Write your note"></textarea>
+    <ul id="noteList"></ul>
   </section>
 
   <section id="ai" class="page" hidden>

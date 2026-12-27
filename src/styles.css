@@ -173,6 +173,15 @@ iframe { border: 0; width: 100%; height: 460px; border-radius: 12px; }
   height: 220px;
 }
 
+.composer-help {
+  display: block;
+  margin-top: 10px;
+}
+
+#noteFile {
+  max-width: 100%;
+}
+
 .file-list {
   margin-top: 8px;
   max-height: 420px;
