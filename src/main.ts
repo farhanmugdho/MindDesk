@@ -53,7 +53,7 @@ app.innerHTML = `
     <h2>My Plans</h2>
     <button id="addTask" class="add-square" type="button">+Add</button>
     <div id="todoComposer" class="composer" hidden>
-      <label class="composer-label" for="todoText">Write your plan</label>
+      <label id="todoLabel" class="composer-label" for="todoText">Write your plan</label>
       <textarea id="todoText" class="composer-area" placeholder="Write today's plan..."></textarea>
       <div class="row" style="margin:10px 0 0">
         <button id="saveTodo" type="button">Save</button>

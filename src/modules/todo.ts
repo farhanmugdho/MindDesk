@@ -6,6 +6,7 @@ const formatSaved = (iso: string): string => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleString(undefined, {
+    weekday: 'short',
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -18,6 +19,7 @@ export function initTodos(): void {
   const list = byId<HTMLUListElement>('list');
   const add = byId<HTMLButtonElement>('addTask');
   const composer = byId<HTMLDivElement>('todoComposer');
+  const label = byId<HTMLLabelElement>('todoLabel');
   const text = byId<HTMLTextAreaElement>('todoText');
   const saveBtn = byId<HTMLButtonElement>('saveTodo');
   const cancelBtn = byId<HTMLButtonElement>('cancelTodo');
@@ -42,12 +44,10 @@ export function initTodos(): void {
       body.textContent = t.text;
       span.append(body);
 
-      if (t.savedAt) {
-        const date = document.createElement('small');
-        date.className = 'todo-date';
-        date.textContent = `Saved ${formatSaved(t.savedAt)}`;
-        span.append(date);
-      }
+      const date = document.createElement('small');
+      date.className = 'todo-date';
+      date.textContent = t.savedAt ? `Saved on ${formatSaved(t.savedAt)}` : 'Date not recorded';
+      span.append(date);
 
       const del = button('A-', 'Delete task');
       del.onclick = () => {
@@ -69,6 +69,7 @@ export function initTodos(): void {
   };
 
   add.onclick = () => {
+    label.textContent = `Write your plan — ${formatSaved(new Date().toISOString())}`;
     composer.hidden = false;
     text.focus();
   };
