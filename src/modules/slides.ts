@@ -7,7 +7,7 @@ import type { SlideFile } from '../types';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
-async function extractText(file: File): Promise<string> {
+export async function extractText(file: File): Promise<string> {
   if (/\.txt$/i.test(file.name)) return file.text();
 
   const data = await file.arrayBuffer();

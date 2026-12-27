@@ -118,8 +118,11 @@ app.innerHTML = `
   <section id="ai" class="page" hidden>
     <a class="back" href="#home">← Back</a>
     <h2>AI Assistant</h2>
+    <button id="addAI" class="add-square" type="button">+Add</button>
+    <input id="aiFile" type="file" accept="application/pdf,.pdf" multiple hidden />
+    <ul id="aiFiles"></ul>
     <div class="row"><select id="ctx" aria-label="Slide to use"></select></div>
-    <div id="chat"><p><small>Pick a slide, then ask me to summarize or explain it.</small></p></div>
+    <div id="chat"><p><small>Add a PDF and I will review it, or pick a slide and ask a question.</small></p></div>
     <form id="cf" class="row"><input id="ci" placeholder="Ask about your topic" required /><button type="submit">Ask</button></form>
   </section>
 </main>`;
