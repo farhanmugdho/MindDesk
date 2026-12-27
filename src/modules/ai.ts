@@ -14,6 +14,7 @@ export function initAI(): void {
   const add = byId<HTMLButtonElement>('addAI');
   const fileInput = byId<HTMLInputElement>('aiFile');
   const fileList = byId<HTMLUListElement>('aiFiles');
+  const aiChat = byId<HTMLDivElement>('aiChat');
 
   let code = '';
   let docs: AiDoc[] = [];
@@ -74,6 +75,7 @@ export function initAI(): void {
         return li;
       }),
     );
+    aiChat.hidden = docs.length === 0;
   };
 
   add.onclick = () => fileInput.click();

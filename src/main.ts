@@ -121,9 +121,11 @@ app.innerHTML = `
     <button id="addAI" class="add-square" type="button">+Add</button>
     <input id="aiFile" type="file" accept="application/pdf,.pdf" multiple hidden />
     <ul id="aiFiles"></ul>
-    <div class="row"><select id="ctx" aria-label="Slide to use"></select></div>
-    <div id="chat"><p><small>Add a PDF and I will review it, or pick a slide and ask a question.</small></p></div>
-    <form id="cf" class="row"><input id="ci" placeholder="Ask about your topic" required /><button type="submit">Ask</button></form>
+    <div id="aiChat" hidden>
+      <div class="row"><select id="ctx" aria-label="Slide to use"></select></div>
+      <div id="chat"><p><small>Ask me anything about the PDF I just reviewed.</small></p></div>
+      <form id="cf" class="row"><input id="ci" placeholder="Ask about your topic" required /><button type="submit">Ask</button></form>
+    </div>
   </section>
 </main>`;
 
