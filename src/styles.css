@@ -74,11 +74,12 @@ main {
 }
 
 section {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  padding: 28px;
-  min-height: 520px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+  min-height: auto;
   grid-column: span 4;
   min-width: 0;
 }
@@ -148,17 +149,7 @@ iframe { border: 0; width: 100%; height: 460px; border-radius: 12px; }
   grid-column: 1 / -1;
 }
 
-/* My Plans / Notes: remove outer layered box and use a square add control */
-#todo,
-#note {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  padding-left: 0;
-  padding-right: 0;
-  min-height: auto;
-}
+/* Square add control shared by My Plans and Notes */
 
 .composer {
   margin: 4px 0 18px;
@@ -216,20 +207,17 @@ a { color: var(--acc); }
   display: flex;
   flex-direction: column;
   text-align: left;
-  background: var(--bg);
+  background: transparent;
   color: #5b9cff;
-  border: 1px solid #5b9cff40;
-  border-radius: 16px;
-  padding: 14px 18px 18px;
-  box-shadow: 0 3px 10px #0002;
+  border: 0;
+  border-radius: 0;
+  padding: 14px 0 18px;
+  box-shadow: none;
   text-decoration: none;
   transition: transform 0.15s ease, border-color 0.15s ease;
 }
 
-.tile:hover {
-  transform: translateY(-3px);
-  border-color: #5b9cff;
-}
+.tile:hover { transform: translateY(-3px); }
 
 .tile em {
   position: absolute;
