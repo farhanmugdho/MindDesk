@@ -5,6 +5,7 @@ export type SoundKind = 'birds' | 'rain' | 'stream' | 'fire';
 export interface Todo {
   text: string;
   done: boolean;
+  savedAt?: string;
 }
 
 export interface Note {

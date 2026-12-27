@@ -128,7 +128,10 @@ li {
 }
 
 li span { flex: 1; overflow-wrap: anywhere; white-space: pre-wrap; }
+.todo-body { display: flex; flex-direction: column; gap: 2px; }
+.todo-date { color: var(--mute); font-size: 12px; text-decoration: none; white-space: normal; }
 li.done span { text-decoration: line-through; color: var(--mute); }
+li.done .todo-date { text-decoration: none; }
 
 textarea { width: 100%; height: 360px; resize: vertical; }
 small { color: var(--mute); }

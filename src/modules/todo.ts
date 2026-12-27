@@ -2,6 +2,18 @@
 import { load, save } from '../storage';
 import type { Todo } from '../types';
 
+const formatSaved = (iso: string): string => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
+
 export function initTodos(): void {
   const list = byId<HTMLUListElement>('list');
   const add = byId<HTMLButtonElement>('addTask');
@@ -23,7 +35,19 @@ export function initTodos(): void {
       };
 
       const span = document.createElement('span');
-      span.textContent = t.text;
+      span.className = 'todo-body';
+
+      const body = document.createElement('div');
+      body.className = 'todo-text';
+      body.textContent = t.text;
+      span.append(body);
+
+      if (t.savedAt) {
+        const date = document.createElement('small');
+        date.className = 'todo-date';
+        date.textContent = `Saved ${formatSaved(t.savedAt)}`;
+        span.append(date);
+      }
 
       const del = button('A-', 'Delete task');
       del.onclick = () => {
@@ -55,7 +79,7 @@ export function initTodos(): void {
       text.focus();
       return;
     }
-    todos.push({ text: value, done: false });
+    todos.push({ text: value, done: false, savedAt: new Date().toISOString() });
     draw();
     closeComposer();
   };
