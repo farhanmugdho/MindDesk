@@ -127,7 +127,7 @@ li {
   border-bottom: 1px solid var(--line);
 }
 
-li span { flex: 1; overflow-wrap: anywhere; }
+li span { flex: 1; overflow-wrap: anywhere; white-space: pre-wrap; }
 li.done span { text-decoration: line-through; color: var(--mute); }
 
 textarea { width: 100%; height: 360px; resize: vertical; }
@@ -145,8 +145,9 @@ iframe { border: 0; width: 100%; height: 460px; border-radius: 12px; }
   grid-column: 1 / -1;
 }
 
-/* My Plans: remove outer layered box and use a square add control */
-#todo {
+/* My Plans / Notes: remove outer layered box and use a square add control */
+#todo,
+#note {
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -155,6 +156,48 @@ iframe { border: 0; width: 100%; height: 460px; border-radius: 12px; }
   padding-right: 0;
   min-height: auto;
 }
+
+.composer {
+  margin: 4px 0 18px;
+  max-width: 760px;
+}
+
+.composer-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--mute);
+}
+
+.composer-area {
+  min-height: 220px;
+  height: 220px;
+}
+
+.file-list {
+  margin-top: 8px;
+  max-height: 420px;
+}
+
+.file-item {
+  align-items: center;
+  gap: 12px;
+}
+
+.file-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.file-link {
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.file-link:hover { color: var(--acc); }
 
 .add-square {
   width: 110px;

@@ -1,10 +1,14 @@
-import { byId, button } from '../dom';
+﻿import { byId, button } from '../dom';
 import { load, save } from '../storage';
 import type { Todo } from '../types';
 
 export function initTodos(): void {
   const list = byId<HTMLUListElement>('list');
   const add = byId<HTMLButtonElement>('addTask');
+  const composer = byId<HTMLDivElement>('todoComposer');
+  const text = byId<HTMLTextAreaElement>('todoText');
+  const saveBtn = byId<HTMLButtonElement>('saveTodo');
+  const cancelBtn = byId<HTMLButtonElement>('cancelTodo');
   let todos = load<Todo[]>('todos', []);
 
   const draw = (): void => {
@@ -35,12 +39,27 @@ export function initTodos(): void {
     save('todos', todos);
   };
 
-  add.onclick = () => {
-    const text = window.prompt('Task name:');
-    if (!text || !text.trim()) return;
-    todos.push({ text: text.trim(), done: false });
-    draw();
+  const closeComposer = (): void => {
+    composer.hidden = true;
+    text.value = '';
   };
 
+  add.onclick = () => {
+    composer.hidden = false;
+    text.focus();
+  };
+
+  saveBtn.onclick = () => {
+    const value = text.value.trim();
+    if (!value) {
+      text.focus();
+      return;
+    }
+    todos.push({ text: value, done: false });
+    draw();
+    closeComposer();
+  };
+
+  cancelBtn.onclick = closeComposer;
   draw();
 }

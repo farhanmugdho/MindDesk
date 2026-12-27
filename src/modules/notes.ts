@@ -1,92 +1,70 @@
-import { byId } from '../dom';
+﻿import { byId, button } from '../dom';
 import { load, save } from '../storage';
-import type { Note } from '../types';
+
+interface SavedPdf {
+  name: string;
+  data: string;
+  savedAt: string;
+}
 
 export function initNotes(): void {
-  const select = byId<HTMLSelectElement>('notes');
-  const title = byId<HTMLInputElement>('nt');
-  const body = byId<HTMLTextAreaElement>('nb');
-  const nameBox = byId<HTMLDivElement>('name-box');
-  const nameInput = byId<HTMLInputElement>('nn');
+  const add = byId<HTMLButtonElement>('addNote');
+  const fileInput = byId<HTMLInputElement>('noteFile');
+  const list = byId<HTMLUListElement>('noteList');
+  let notes = load<SavedPdf[]>('pdfNotes', []);
 
-  let notes = load<Note[]>('notes', [{ t: 'My first note', b: '' }]);
-  let current = 0;
+  const draw = (): void => {
+    const items = notes.map((note, i) => {
+      const li = document.createElement('li');
+      li.className = 'file-item';
 
-  const open = (): void => {
-    if (!notes[current]) current = 0;
-    select.replaceChildren(...notes.map((n, i) => new Option(n.t || 'Untitled', String(i))));
-    select.value = String(current);
-    title.value = notes[current]?.t ?? '';
-    body.value = notes[current]?.b ?? '';
+      const link = document.createElement('a');
+      link.href = note.data;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.download = note.name;
+      link.textContent = note.name;
+      link.className = 'file-link';
+
+      const meta = document.createElement('small');
+      meta.textContent = 'Saved PDF';
+
+      const del = button('A-', 'Remove PDF');
+      del.onclick = () => {
+        notes.splice(i, 1);
+        draw();
+      };
+
+      const left = document.createElement('div');
+      left.className = 'file-main';
+      left.append(link, meta);
+      li.append(left, del);
+      return li;
+    });
+    list.replaceChildren(...items);
+    save('pdfNotes', notes);
   };
 
-  const update = (): void => {
-    if (!notes[current]) return;
-    notes[current] = { t: title.value, b: body.value };
-    const option = select.options[current];
-    if (option) option.text = title.value || 'Untitled';
-    save('notes', notes);
-  };
+  const readAsDataUrl = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
 
-  const showNameBox = (value: string): void => {
-    nameBox.hidden = false;
-    nameInput.value = value;
-    nameInput.focus();
-    nameInput.select();
-  };
+  add.onclick = () => fileInput.click();
 
-  const hideNameBox = (): void => {
-    nameBox.hidden = true;
-    nameInput.value = '';
-  };
-
-  const saveName = (): void => {
-    const name = nameInput.value.trim();
-    if (!name) {
-      nameInput.focus();
-      return;
+  fileInput.onchange = async () => {
+    const files = Array.from(fileInput.files ?? []);
+    for (const file of files) {
+      if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) continue;
+      const data = await readAsDataUrl(file);
+      notes.push({ name: file.name, data, savedAt: new Date().toISOString() });
     }
-    notes[current].t = name;
-    title.value = name;
-    save('notes', notes);
-    open();
-    hideNameBox();
+    fileInput.value = '';
+    draw();
   };
 
-  select.onchange = () => {
-    current = Number(select.value);
-    open();
-  };
-  title.oninput = update;
-  body.oninput = update;
-
-  byId<HTMLButtonElement>('new').onclick = () => {
-    notes.push({ t: '', b: '' });
-    current = notes.length - 1;
-    save('notes', notes);
-    open();
-    showNameBox('');
-  };
-
-  byId<HTMLButtonElement>('ren').onclick = () => {
-    showNameBox(notes[current]?.t ?? '');
-  };
-
-  byId<HTMLButtonElement>('ns').onclick = saveName;
-  byId<HTMLButtonElement>('nc').onclick = hideNameBox;
-  nameInput.onkeydown = (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); saveName(); }
-    if (e.key === 'Escape') hideNameBox();
-  };
-
-  byId<HTMLButtonElement>('del').onclick = () => {
-    if (!confirm('Delete this note?')) return;
-    notes.splice(current, 1);
-    if (notes.length === 0) notes = [{ t: '', b: '' }];
-    current = 0;
-    save('notes', notes);
-    open();
-  };
-
-  open();
+  draw();
 }

@@ -48,10 +48,18 @@ app.innerHTML = `
     </div>
   </section>
 
-    <section id="todo" class="page" hidden>
+      <section id="todo" class="page" hidden>
     <a class="back" href="#home">&#8592; Back</a>
     <h2>My Plans</h2>
     <button id="addTask" class="add-square" type="button">+Add</button>
+    <div id="todoComposer" class="composer" hidden>
+      <label class="composer-label" for="todoText">Write your plan</label>
+      <textarea id="todoText" class="composer-area" placeholder="Write today's plan..."></textarea>
+      <div class="row" style="margin:10px 0 0">
+        <button id="saveTodo" type="button">Save</button>
+        <button id="cancelTodo" type="button">Cancel</button>
+      </div>
+    </div>
     <ul id="list"></ul>
   </section>
 
