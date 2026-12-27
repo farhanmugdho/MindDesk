@@ -3,19 +3,29 @@ import { load, save } from '../storage';
 
 interface NatureTrack {
   id: string;
-  title: string;
+  theme: string;
   subtitle: string;
-  color: string;
-  icon: string;
 }
 
 const NATURE_TRACKS: NatureTrack[] = [
-  { id: 'Ejv96a_QwP4', title: 'Calm Piano & Nature', subtitle: 'Soft piano, forest ambience', color: '#2f6b4f', icon: 'P' },
-  { id: 'HZz1j70nXZA', title: 'Peaceful Instrumental', subtitle: 'Beautiful nature scenery', color: '#5aa7d6', icon: 'N' },
-  { id: 'BFTbRCDLWmw', title: 'The Sounds of Spring', subtitle: 'Tim Janis - flute, harp, violin', color: '#4fb3a2', icon: 'S' },
-  { id: 'f1OpMK24K-k', title: 'Autumn Forest Serenity', subtitle: 'Piano & woodland sounds', color: '#e07a3f', icon: 'A' },
-  { id: 'crUIUFkkhc4', title: 'November Woodland', subtitle: 'Quiet piano melodies', color: '#7d5ba6', icon: 'W' },
-  { id: 'G0PX3Ir6QOU', title: 'November Forest Ambience', subtitle: 'Relaxing piano in 4K', color: '#c48b3b', icon: 'K' },
+  { id: 'Ejv96a_QwP4', theme: 'Calm Piano & Nature', subtitle: 'Soft piano, forest ambience' },
+  { id: 'HZz1j70nXZA', theme: 'Peaceful Instrumental', subtitle: 'Beautiful nature scenery' },
+  { id: 'BFTbRCDLWmw', theme: 'The Sounds of Spring', subtitle: 'Flute, harp & violin' },
+  { id: 'f1OpMK24K-k', theme: 'Autumn Forest Serenity', subtitle: 'Piano & woodland sounds' },
+  { id: 'crUIUFkkhc4', theme: 'November Woodland', subtitle: 'Quiet piano melodies' },
+  { id: 'G0PX3Ir6QOU', theme: 'November Forest Ambience', subtitle: 'Relaxing piano in 4K' },
+  { id: 'QR3lp0ptpy8', theme: 'Ocean Waves & Piano', subtitle: 'Calm waves, sleep & focus' },
+  { id: 'FP7CFUTwho4', theme: 'Forest Stream & Birds', subtitle: 'Flowing stream & soft piano' },
+  { id: 'K1RyBuwG7bs', theme: 'Mountains, Lakes & Rivers', subtitle: 'Cinematic 4K & gentle piano' },
+  { id: 'oYoXxPCQsoM', theme: 'Piano & Soft Rain', subtitle: 'Cozy forest window' },
+  { id: 'VSgZSrvw9Ko', theme: 'Calming Piano & Rain', subtitle: 'Gentle rain atmosphere' },
+  { id: 'Q_pTr66-p-g', theme: 'Piano & Waterfall', subtitle: 'Deep relaxation' },
+  { id: 'G6jK0VGbRhY', theme: 'Waterfall & Bird Song', subtitle: 'Nature piano' },
+  { id: 'nZH790L9ugM', theme: 'Birds & Water 4K', subtitle: 'Gentle piano, nature sounds' },
+  { id: 'SBacM0ENACA', theme: 'Quiet Woods Flute', subtitle: 'Flute music & rain' },
+  { id: 'g5BJMt-loGk', theme: 'Canadian Rockies', subtitle: 'Alpine lakes & piano' },
+  { id: 'bOGZWXMk97A', theme: 'Autumn Cabin Piano', subtitle: 'Cozy reading & study' },
+  { id: 'Bj3SdZCfbk4', theme: 'Rainforest Bird Songs', subtitle: 'Piano & waterfall' },
 ];
 
 function embedSpotify(url: string): boolean {
@@ -39,14 +49,19 @@ export function initMusic(): void {
     b.type = 'button';
     b.className = 'tool-card nature-card';
     b.dataset.v = t.id;
-    const icon = document.createElement('i');
-    icon.style.background = t.color;
-    icon.textContent = t.icon;
+    b.title = `${t.theme} - ${t.subtitle}`;
+
+    const photo = document.createElement('img');
+    photo.src = `https://i.ytimg.com/vi/${t.id}/hqdefault.jpg`;
+    photo.alt = t.theme;
+    photo.loading = 'lazy';
+
     const title = document.createElement('span');
-    title.textContent = t.title;
+    title.textContent = t.theme;
     const sub = document.createElement('small');
     sub.textContent = t.subtitle;
-    b.append(icon, title, sub);
+
+    b.append(photo, title, sub);
     return b;
   });
   grid.replaceChildren(...cards);
