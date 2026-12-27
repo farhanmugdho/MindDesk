@@ -36,7 +36,7 @@ export function initTodos(): void {
   };
 
   add.onclick = () => {
-    const text = window.prompt('Add a task:');
+    const text = window.prompt('Task name:');
     if (!text || !text.trim()) return;
     todos.push({ text: text.trim(), done: false });
     draw();
