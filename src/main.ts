@@ -72,22 +72,20 @@ app.innerHTML = `
     </div>
   </section>
 
-  <section id="nature" class="page" hidden>
+    <section id="nature" class="page" hidden>
     <div class="back-row">
-      <a class="back" href="#home">← Back</a>
+      <a class="back" href="#home">&#8592; Back</a>
       <a href="#music">Music tools</a>
     </div>
-    <h2>Natural Sounds</h2>
-    <p><small>Click a sound to play calming nature tunes, or search Google for more.</small></p>
-    <div class="tool-grid">
-      <button class="tool-card" data-s="birds" type="button"><i style="background:#f0c45a">🐦</i><span>Birds</span><small>Morning chirps</small></button>
-      <button class="tool-card" data-s="rain" type="button"><i style="background:#5aa7d6">🌧️</i><span>Rain</span><small>Soft rainfall</small></button>
-      <button class="tool-card" data-s="stream" type="button"><i style="background:#4fb3a2">💧</i><span>Stream</span><small>Flowing water</small></button>
-      <button class="tool-card" data-s="fire" type="button"><i style="background:#e07a3f">🔥</i><span>Fireplace</span><small>Warm crackle</small></button>
+    <h2>Beautiful Nature Music</h2>
+    <p><small>Pick a calming piano &amp; nature track to play, or search Google for more.</small></p>
+    <div id="natureGrid" class="tool-grid nature-grid"></div>
+    <div class="row" style="margin-top:18px; align-items:center">
+      <a id="natureOpen" class="chip" href="https://www.youtube.com/watch?v=Ejv96a_QwP4" target="_blank" rel="noopener noreferrer">Open on YouTube</a>
     </div>
-    <label style="display:block;margin-top:16px">Volume <input id="vol" type="range" min="0" max="1" step=".05" value=".5" /></label>
-    <form id="gf" class="row" style="margin-top:16px"><input id="gq" placeholder="Find calming nature tunes on Google" value="calming natural sounds for study" /><button type="submit">Search Google</button></form>
-    <a id="gl" href="https://www.google.com/search?q=calming+natural+sounds+for+study" target="_blank" rel="noopener noreferrer"><small>Open Google nature sounds ↗</small></a>
+    <iframe id="naturePlayer" title="Nature music player" allow="autoplay; encrypted-media"></iframe>
+    <form id="gf" class="row" style="margin-top:16px"><input id="gq" placeholder="Find beautiful nature music on Google" value="beautiful relaxing nature music with piano" /><button type="submit">Search Google</button></form>
+    <a id="gl" href="https://www.google.com/search?q=beautiful+relaxing+nature+music+with+piano" target="_blank" rel="noopener noreferrer"><small>Open Google nature music &#8599;</small></a>
   </section>
 
   <section id="spotify" class="page" hidden>

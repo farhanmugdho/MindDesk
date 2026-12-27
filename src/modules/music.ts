@@ -1,92 +1,22 @@
 import { byId } from '../dom';
 import { load, save } from '../storage';
-import type { SoundKind } from '../types';
 
-let ac: AudioContext | undefined;
-let gain: GainNode | undefined;
-let src: AudioBufferSourceNode | undefined;
-let timer: number | undefined;
-let now: SoundKind | null = null;
-
-function quiet(): void {
-  if (timer !== undefined) window.clearInterval(timer);
-  timer = undefined;
-  if (src) {
-    try { src.stop(); } catch { /* already stopped */ }
-    src = undefined;
-  }
-  now = null;
-  document.querySelectorAll<HTMLButtonElement>('[data-s]').forEach((b) => b.classList.remove('on'));
+interface NatureTrack {
+  id: string;
+  title: string;
+  subtitle: string;
+  color: string;
+  icon: string;
 }
 
-function blip(f: number, to: number, d: number, v: number): void {
-  if (!ac || !gain) return;
-  const o = ac.createOscillator();
-  const g = ac.createGain();
-  const t = ac.currentTime;
-  o.frequency.setValueAtTime(f, t);
-  o.frequency.exponentialRampToValueAtTime(to, t + d);
-  g.gain.setValueAtTime(v, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + d);
-  o.connect(g).connect(gain);
-  o.start(t);
-  o.stop(t + d);
-}
-
-const filterSettings: Record<SoundKind, { freq: number; type: BiquadFilterType; level: number }> = {
-  birds: { freq: 300, type: 'lowpass', level: 0.15 },
-  rain: { freq: 2500, type: 'lowpass', level: 0.8 },
-  stream: { freq: 900, type: 'bandpass', level: 0.8 },
-  fire: { freq: 250, type: 'lowpass', level: 0.8 },
-};
-
-function play(kind: SoundKind): void {
-  ac ??= new AudioContext();
-  void ac.resume();
-  if (!gain) {
-    gain = ac.createGain();
-    gain.connect(ac.destination);
-  }
-  gain.gain.value = Number(byId<HTMLInputElement>('vol').value);
-
-  const buf = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate);
-  const data = buf.getChannelData(0);
-  let l = 0;
-  for (let i = 0; i < data.length; i++) {
-    const w = Math.random() * 2 - 1;
-    l = (l + 0.02 * w) / 1.02;
-    data[i] = kind === 'rain' ? w * 0.25 : l * 3;
-  }
-
-  src = ac.createBufferSource();
-  src.buffer = buf;
-  src.loop = true;
-  const filter = ac.createBiquadFilter();
-  const cfg = filterSettings[kind];
-  filter.frequency.value = cfg.freq;
-  filter.type = cfg.type;
-  const g = ac.createGain();
-  g.gain.value = cfg.level;
-  src.connect(filter).connect(g).connect(gain);
-  src.start();
-
-  if (kind === 'birds') {
-    timer = window.setInterval(() => {
-      const a = 2500 + Math.random() * 2000;
-      for (let i = 0; i < 3; i++) {
-        window.setTimeout(() => {
-          if (now === 'birds') blip(a, a * 1.4, 0.09, 0.2);
-        }, i * 130);
-      }
-    }, 1400);
-  }
-
-  if (kind === 'fire') {
-    timer = window.setInterval(() => {
-      if (Math.random() < 0.4) blip(900 + Math.random() * 2000, 100, 0.03, 0.3);
-    }, 90);
-  }
-}
+const NATURE_TRACKS: NatureTrack[] = [
+  { id: 'Ejv96a_QwP4', title: 'Calm Piano & Nature', subtitle: 'Soft piano, forest ambience', color: '#2f6b4f', icon: '🎹' },
+  { id: 'HZz1j70nXZA', title: 'Peaceful Instrumental', subtitle: 'Beautiful nature scenery', color: '#5aa7d6', icon: '🌿' },
+  { id: 'BFTbRCDLWmw', title: 'The Sounds of Spring', subtitle: 'Tim Janis · flute, harp & violin', color: '#4fb3a2', icon: '🌸' },
+  { id: 'f1OpMK24K-k', title: 'Autumn Forest Serenity', subtitle: 'Piano & woodland sounds', color: '#e07a3f', icon: '🍂' },
+  { id: 'crUIUFkkhc4', title: 'November Woodland', subtitle: 'Quiet piano melodies', color: '#7d5ba6', icon: '🌲' },
+  { id: 'G0PX3Ir6QOU', title: 'November Forest Ambience', subtitle: 'Relaxing piano in 4K', color: '#c48b3b', icon: '🍁' },
+];
 
 function embedSpotify(url: string): boolean {
   const m = url.match(/spotify\.com\/(?:intl-\w+\/)?(playlist|album|track)\/(\w+)/);
@@ -100,24 +30,42 @@ function embedSpotify(url: string): boolean {
 }
 
 export function initMusic(): void {
-  const vol = byId<HTMLInputElement>('vol');
+  const grid = byId<HTMLDivElement>('natureGrid');
+  const frame = byId<HTMLIFrameElement>('naturePlayer');
+  const openLink = byId<HTMLAnchorElement>('natureOpen');
 
-  document.querySelectorAll<HTMLButtonElement>('[data-s]').forEach((b) => {
-    b.onclick = () => {
-      const kind = b.dataset.s as SoundKind;
-      const was = now;
-      quiet();
-      if (kind !== was) {
-        now = kind;
-        b.classList.add('on');
-        play(kind);
-      }
+  const cards = NATURE_TRACKS.map((t) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tool-card nature-card';
+    b.dataset.v = t.id;
+    const icon = document.createElement('i');
+    icon.style.background = t.color;
+    icon.textContent = t.icon;
+    const title = document.createElement('span');
+    title.textContent = t.title;
+    const sub = document.createElement('small');
+    sub.textContent = t.subtitle;
+    b.append(icon, title, sub);
+    return b;
+  });
+  grid.replaceChildren(...cards);
+
+  const playTrack = (id: string): void => {
+    frame.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`;
+    openLink.href = `https://www.youtube.com/watch?v=${id}`;
+    cards.forEach((c) => c.classList.toggle('on', c.dataset.v === id));
+    save('natureTrack', id);
+  };
+
+  cards.forEach((c) => {
+    c.onclick = () => {
+      if (c.dataset.v) playTrack(c.dataset.v);
     };
   });
 
-  vol.oninput = () => {
-    if (gain) gain.gain.value = Number(vol.value);
-  };
+  const saved = load<string>('natureTrack', '');
+  playTrack(NATURE_TRACKS.some((t) => t.id === saved) ? saved : NATURE_TRACKS[0].id);
 
   embedSpotify(load<string>('spotify', ''));
 
@@ -131,7 +79,7 @@ export function initMusic(): void {
   const gq = byId<HTMLInputElement>('gq');
   const gl = byId<HTMLAnchorElement>('gl');
   const googleUrl = (q: string): string =>
-    `https://www.google.com/search?q=${encodeURIComponent(q.trim() || 'calming natural sounds for study')}`;
+    `https://www.google.com/search?q=${encodeURIComponent(q.trim() || 'beautiful relaxing nature music')}`;
   gq.oninput = () => { gl.href = googleUrl(gq.value); };
   byId<HTMLFormElement>('gf').onsubmit = (e) => {
     e.preventDefault();

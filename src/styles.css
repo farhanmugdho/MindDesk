@@ -368,3 +368,6 @@ a { color: var(--acc); }
 }
 #music .tool-card span { font-size: 15px; line-height: 1.2; }
 #music .tool-card small { display: block; font-size: 12px; line-height: 1.2; }
+/* Nature music cards: same compact size as Music chooser */
+.nature-grid { grid-template-columns: repeat(auto-fit, 180px); }
+.nature-card { width: 180px; height: 180px; padding: 12px; gap: 6px; }
