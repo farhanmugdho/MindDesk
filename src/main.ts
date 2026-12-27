@@ -102,7 +102,8 @@ app.innerHTML = `
   <section id="slides" class="page" hidden>
     <a class="back" href="#home">← Back</a>
     <h2>Classroom Slides</h2>
-    <label class="btn">+ Add<input id="add" type="file" accept=".pdf,.pptx,.txt" multiple hidden /></label>
+    <button id="addSlides" class="add-square" type="button">+Add</button>
+    <input id="add" type="file" accept=".pdf,.pptx,.txt" multiple hidden />
     <ul id="files"></ul>
   </section>
 

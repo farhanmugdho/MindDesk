@@ -66,6 +66,8 @@ export function initSlides(): void {
     ctx.replaceChildren(new Option('No slide', ''), ...files.map((f, i) => new Option(f.name, String(i))));
   };
 
+  byId<HTMLButtonElement>('addSlides').onclick = () => byId<HTMLInputElement>('add').click();
+
   byId<HTMLInputElement>('add').onchange = async (e) => {
     const input = e.currentTarget as HTMLInputElement;
     const picked = Array.from(input.files ?? []);
