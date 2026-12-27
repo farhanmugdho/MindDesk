@@ -1,4 +1,4 @@
-﻿import { byId, button } from '../dom';
+import { byId, button } from '../dom';
 import { load, save } from '../storage';
 import type { Todo } from '../types';
 
@@ -25,6 +25,10 @@ export function initTodos(): void {
   const cancelBtn = byId<HTMLButtonElement>('cancelTodo');
   let todos = load<Todo[]>('todos', []);
 
+  // Plans saved before dates were recorded get today's date/time.
+  const now = new Date().toISOString();
+  for (const t of todos) if (!t.savedAt) t.savedAt = now;
+
   const draw = (): void => {
     const items = todos.map((t, i) => {
       const li = document.createElement('li');
@@ -46,7 +50,7 @@ export function initTodos(): void {
 
       const date = document.createElement('small');
       date.className = 'todo-date';
-      date.textContent = t.savedAt ? `Saved on ${formatSaved(t.savedAt)}` : 'Date not recorded';
+      date.textContent = 'Saved on ' + formatSaved(t.savedAt ?? now);
       span.append(date);
 
       const del = button('A-', 'Delete task');
@@ -69,7 +73,7 @@ export function initTodos(): void {
   };
 
   add.onclick = () => {
-    label.textContent = `Write your plan — ${formatSaved(new Date().toISOString())}`;
+    label.textContent = 'Write your plan - ' + formatSaved(new Date().toISOString());
     composer.hidden = false;
     text.focus();
   };
