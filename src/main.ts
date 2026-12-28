@@ -28,6 +28,17 @@ app.innerHTML = `
 </header>
 <main>
   <div id="home" class="page">
+    <div class="home-timer">
+      <div class="home-timer-top">
+        <b>Focus Timer</b>
+        <small id="homeState" data-timer-state>Focusing · Pause anytime</small>
+      </div>
+      <div id="homeTime" class="home-timer-time" data-timer-time>00:00:00.00</div>
+      <div class="row" style="justify-content:center;margin:10px 0 0">
+        <button id="homeToggle" type="button">Pause</button>
+        <a class="chip" href="#timer">Open full timer</a>
+      </div>
+    </div>
     <a class="tile" href="#timer"><em>Productivity</em><img alt="" src="/tiles/timer.jpg" /><b>Focus Timer</b><small>Stay focused and get more done.</small></a>
     <a class="tile" href="#todo"><em>Organize</em><img alt="" src="/tiles/todo.jpg" /><b>To-Do List</b><small>Plan your day with ease.</small></a>
     <a class="tile" href="#music"><em>Entertainment</em><img alt="" src="/tiles/music.jpg" /><b>Music Player</b><small>Listen to your favorite music.</small></a>
@@ -40,8 +51,8 @@ app.innerHTML = `
     <div class="back-row"><a class="back" href="#home">← Back</a></div>
     <h2>Focus Timer</h2>
     <button id="dial" aria-label="Start or pause timer"><b></b></button>
-    <div id="time">00:00:00.00</div>
-    <p id="state">Focusing. Tap to pause</p>
+    <div id="time" data-timer-time>00:00:00.00</div>
+    <p id="state" data-timer-state>Focusing. Tap to pause</p>
     <div class="row" style="justify-content:center;margin-top:10px">
       <button id="stop" type="button">Stop</button>
       <button id="reset" type="button">Reset</button>
