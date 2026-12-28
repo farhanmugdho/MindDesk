@@ -16,7 +16,6 @@ export function initAI(): void {
   const fileList = byId<HTMLUListElement>('aiFiles');
   const aiChat = byId<HTMLDivElement>('aiChat');
 
-  let code = '';
   let docs: AiDoc[] = [];
   const hist: ChatMessage[] = [];
 
@@ -32,11 +31,9 @@ export function initAI(): void {
       .slice(0, 100000);
 
   const askAI = async (q: string): Promise<string> => {
-    code ||= prompt('App passcode') || '';
     hist.push({ role: 'user', content: q });
     try {
       const req: ChatRequest = {
-        code,
         messages: hist.slice(-9),
         context: getContext(),
       };
@@ -50,13 +47,9 @@ export function initAI(): void {
       const answer = data.answer ?? '';
       hist.push({ role: 'assistant', content: answer });
       return answer;
-    } catch (status) {
+    } catch {
       hist.pop();
-      if (status === 401) {
-        code = '';
-        return 'Wrong passcode.';
-      }
-      return 'The assistant is not reachable. Set APP_PASSCODE and ANTHROPIC_API_KEY in Vercel.';
+      return 'The assistant is not reachable. Set ANTHROPIC_API_KEY in Vercel.';
     }
   };
 

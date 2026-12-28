@@ -41,7 +41,6 @@ Git push to `main` auto-deploys the Vercel project `mugdho2/minddesk`.
 
 Set these in the Vercel project settings (or `.env.local` with `vercel dev`):
 
-- `APP_PASSCODE` — passcode requested in the browser before chatting
 - `ANTHROPIC_API_KEY` — Anthropic API key used by `api/chat.php`
 - `ANTHROPIC_MODEL` — optional, defaults to `claude-haiku-4-5`
 

@@ -269,7 +269,13 @@ a { color: var(--acc); }
 [data-t='paper'] .tile em { color: #1d4fbf; }
 [data-t='paper'] .tile img { filter: none; mix-blend-mode: multiply; }
 
-#timer { text-align: center; }
+#timer {
+  text-align: center;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
 
 #dial {
   display: block;
@@ -277,17 +283,17 @@ a { color: var(--acc); }
   width: 280px;
   height: 280px;
   border-radius: 50%;
-  border: 14px solid #263154;
-  background: conic-gradient(#ff6b00 var(--a, 0deg), #fff 0);
+  border: 0;
+  background: conic-gradient(#ff6b00 var(--a, 0deg), transparent 0);
   position: relative;
 }
 
 #dial b {
   position: absolute;
-  left: 124px;
+  left: 138px;
   top: 24px;
   width: 4px;
-  height: 100px;
+  height: 116px;
   background: #263154;
   transform-origin: 50% 100%;
   transform: rotate(var(--a, 0deg));

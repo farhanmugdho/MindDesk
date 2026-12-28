@@ -24,7 +24,6 @@ export interface ChatMessage {
 }
 
 export interface ChatRequest {
-  code: string;
   messages: ChatMessage[];
   context: string;
 }

@@ -5,8 +5,7 @@ declare(strict_types=1);
 /**
  * MindDesk AI Assistant endpoint (PHP 8.x on Vercel Serverless Functions).
  *
- * Required environment variables in Vercel:
- *   APP_PASSCODE        - passcode entered in the browser before chatting
+ * Required environment variable in Vercel:
  *   ANTHROPIC_API_KEY   - Anthropic API key
  * Optional:
  *   ANTHROPIC_MODEL     - defaults to claude-haiku-4-5
@@ -31,14 +30,8 @@ if (!is_array($body)) {
     $body = [];
 }
 
-$passcode = (string) (getenv('APP_PASSCODE') ?: '');
 $apiKey = (string) (getenv('ANTHROPIC_API_KEY') ?: '');
 $model = (string) (getenv('ANTHROPIC_MODEL') ?: 'claude-haiku-4-5');
-
-$provided = isset($body['code']) && is_string($body['code']) ? $body['code'] : '';
-if ($passcode === '' || !hash_equals($passcode, $provided)) {
-    respond(401, ['error' => 'Unauthorized']);
-}
 
 if ($apiKey === '') {
     respond(503, ['error' => 'Anthropic API key is not configured']);
