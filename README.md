@@ -20,7 +20,7 @@ A calm, single-page study workspace built with **TypeScript** (Vite frontend) an
 
 - **Focus Timer** — visual dial timer
 - **To-Do List** — tasks saved in localStorage
-- **Music Player** — Web Audio nature sounds, Spotify embed and a persistent mini player (song, artist, cover art) below the cover photo on every page
+- **Music Player** — Web Audio nature sounds, plus a persistent Spotify player bar directly below the cover photo that shows what you are listening to in your Spotify app and lets you pause, skip, seek, shuffle and repeat it (connect your Spotify account on the Spotify page; an in-page embed fallback is available without connecting)
 - **Classroom Slides** — text extraction from PDF (`pdfjs-dist`), PPTX (`jszip`) and TXT
 - **Notes** — multiple saved notes
 - **AI Assistant** — summarizes and answers questions about uploaded PDFs and slides via `/api/chat` (Google Gemini free tier)
@@ -46,5 +46,20 @@ Set these in the Vercel project settings (or `.env.local` with `vercel dev`):
 - `GEMINI_MODEL` — optional, defaults to `gemini-3.8-flash`
 
 The rest of MindDesk works without these variables.
+
+### Connecting the Spotify player
+
+The bar under the cover photo mirrors and controls the Spotify app/device you are already using (Spotify Connect). It uses Spotify's Web API with the Authorization Code + PKCE flow entirely in the browser — no client secret, server endpoint or environment variable is required.
+
+One-time setup (done in the app, stored in this browser's localStorage):
+
+1. Open the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), log in and create an app (choose **Web API**).
+2. In the app settings add the exact **Redirect URI** shown on MindDesk's Spotify page (for production: `https://minddesk-ten.vercel.app/`).
+3. Copy the app's **Client ID**, paste it into the Spotify page on MindDesk and press **Connect**, then approve access with your Spotify account.
+
+Notes:
+- Playback **control** (pause, play, next, previous, seek, shuffle, repeat) requires a Spotify Premium account and an active Spotify device; reading what is playing works for the connected account. Spotify's error message is shown in the bar if control is refused.
+- The bar polls `/v1/me/player` every few seconds while the tab is visible and syncs in both directions, so actions in the Spotify app and in MindDesk stay together.
+- Without a connection, pasting a link in the Spotify page still uses the in-page embed player as a fallback.
 
 <!-- language-stats-refresh-2 -->

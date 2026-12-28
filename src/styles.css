@@ -367,7 +367,8 @@ a { color: var(--acc); }
   max-width: 1120px;
   margin: 0 auto;
 }
-body:not([data-page='spotify']) .embed-host {
+body:not([data-page='spotify']) .embed-host,
+body:not([data-spotify='embed']) .embed-host {
   position: fixed;
   left: -10000px;
   top: 0;
@@ -414,6 +415,7 @@ body:not([data-page='spotify']) .embed-host {
 }
 .mp-meta {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 1px;
   min-width: 0;
@@ -434,6 +436,78 @@ body:not([data-page='spotify']) .embed-host {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Spotify account / live state */
+.mp-device {
+  flex: 0 1 auto;
+  margin-left: auto;
+  max-width: 220px;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--mute);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mp-pill {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: #1db954;
+  color: #06120a;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.15s ease;
+}
+.mp-pill:hover { filter: brightness(1.08); }
+.mp-pill:active { transform: scale(0.97); }
+.mp-pill:focus-visible { outline: 2px solid var(--mp-active); outline-offset: 3px; }
+.mp-status {
+  margin: 8px 0 0;
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--mp-active);
+  border-radius: 9px;
+  background: var(--mp-sub);
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--mp-ink);
+}
+.mini-player[data-mode='connect'] .mp-status,
+.mini-player[data-mode='idle'] .mp-status { margin-top: 10px; }
+.mini-player[data-mode='connect'],
+.mini-player[data-mode='idle'] { padding-bottom: 14px; }
+.mini-player[data-mode='connect'] .mp-now,
+.mini-player[data-mode='idle'] .mp-now { margin-bottom: 0; }
+.mini-player[data-mode='connect'] .mp-body,
+.mini-player[data-mode='idle'] .mp-body { display: none; }
+.mp-timeline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mp-time {
+  flex: 0 0 36px;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+#mpCur { text-align: right; }
+#mpDur { text-align: left; }
+.mp-timeline .mp-seek {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
 }
 
 .mp-wave {
@@ -505,6 +579,7 @@ body:not([data-page='spotify']) .embed-host {
 .mp-seek::-moz-range-progress { height: 4px; border-radius: 999px; background: var(--mp-ink); }
 .mp-seek::-moz-range-thumb { width: 15px; height: 15px; border: 0; border-radius: 50%; background: var(--mp-ink); }
 .mp-seek:focus-visible { outline: 2px solid var(--mp-active); outline-offset: 4px; }
+.mp-seek:disabled { opacity: 0.45; cursor: default; }
 
 .mp-controls {
   display: flex;
@@ -533,6 +608,20 @@ body:not([data-page='spotify']) .embed-host {
 .mp-btn:hover:not(:disabled) { color: var(--mp-active); }
 .mp-btn[aria-pressed='true'] { color: var(--mp-active); }
 .mp-btn:disabled { opacity: 0.28; cursor: default; }
+.mp-repeat { position: relative; }
+.mp-one {
+  display: none;
+  position: absolute;
+  top: 3px;
+  right: 1px;
+  padding: 1px 3px;
+  border-radius: 5px;
+  background: var(--mp-ink);
+  color: var(--mp-contrast);
+  font: 700 8px/1.1 system-ui, sans-serif;
+  pointer-events: none;
+}
+.mp-btn[data-repeat='track'] .mp-one { display: block; }
 .mp-play {
   width: 50px;
   height: 50px;
@@ -548,3 +637,122 @@ body:not([data-page='spotify']) .embed-host {
 .mini-player .ic-pause { display: none; }
 .mini-player.playing .ic-play { display: none; }
 .mini-player.playing .ic-pause { display: block; }
+
+/* Spotify account card on the Spotify page */
+.sp-live {
+  max-width: 860px;
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.sp-live-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sp-dot {
+  flex: 0 0 10px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #6b7280;
+  box-shadow: 0 0 0 3px #6b728033;
+}
+.sp-live[data-state='on'] .sp-dot {
+  background: #1db954;
+  box-shadow: 0 0 0 3px #1db95433;
+}
+.sp-live-copy {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sp-live-copy strong { font-size: 15px; }
+.sp-live-copy small { line-height: 1.35; }
+.sp-live-head button {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.2;
+}
+.sp-live[data-state='off'] .sp-live-head button {
+  background: var(--acc);
+  color: var(--bg);
+  border-color: transparent;
+}
+.sp-live[data-state='on'] .sp-live-head button {
+  border-color: var(--acc);
+  color: var(--acc);
+}
+.sp-live[data-state='on'] .sp-setup { display: none; }
+.sp-setup {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.sp-setup summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--acc);
+}
+.sp-setup ol {
+  margin: 10px 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 8px;
+  color: var(--mute);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.sp-setup ol b { color: var(--ink); }
+.sp-uri {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 4px;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.sp-uri code {
+  padding: 3px 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--ink);
+  word-break: break-all;
+}
+.sp-uri button { padding: 3px 10px; font-size: 12px; border-radius: 8px; }
+.sp-setup-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.sp-setup-row input { flex: 1 1 240px; min-width: 0; }
+.sp-setup-row button { flex: 0 0 auto; font-weight: 700; }
+.sp-setup > small { display: block; line-height: 1.4; margin-top: 4px; }
+.sp-msg {
+  max-width: 860px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--acc);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 13.5px;
+}
+
+@media (max-width: 600px) {
+  .mini-player { padding: 12px 14px 10px; }
+  .mp-device { display: none; }
+  .mp-time { flex-basis: 30px; font-size: 10px; }
+  .mp-pill { padding: 7px 13px; }
+}

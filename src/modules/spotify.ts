@@ -44,11 +44,94 @@ const URL_RE =
 const URI_RE = /^spotify:(track|album|playlist|artist|episode|show):([A-Za-z0-9]+)$/i;
 const MAX_QUEUE = 30;
 
+const TOKEN_URL = 'https://accounts.spotify.com/api/token';
+const AUTHORIZE_URL = 'https://accounts.spotify.com/authorize';
+const SCOPES = 'user-read-playback-state user-modify-playback-state user-read-currently-playing';
+const PKCE_KEY = 'spotifyPkce';
+const SETUP_HINT =
+  'Pause, skip and seek control your active Spotify app (Spotify Premium is required for playback control). Keep MindDesk open in a tab while you listen.';
+
 /** Bar heights (%) for the waveform, matching the static mini-player design. */
 const WAVE = [
   34, 58, 42, 66, 50, 74, 40, 62, 48, 80, 56, 44, 70, 52, 86, 60, 46, 74, 54, 92, 66, 50, 82, 58, 44,
   72, 96, 62, 48, 78, 56, 88, 52, 68, 42, 76, 60, 90, 54, 70, 46, 82, 64, 50, 74, 58, 86, 44,
 ];
+
+type BarMode = 'connect' | 'idle' | 'live' | 'embed';
+type RepeatMode = 'off' | 'context' | 'track';
+
+interface StoredAuth {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number;
+  clientId: string;
+  scope: string;
+}
+
+interface PendingAuth {
+  verifier: string;
+  state: string;
+  redirectUri: string;
+  clientId: string;
+  returnHash: string;
+}
+
+interface RefreshResult {
+  token: string | null;
+  invalid: boolean;
+}
+
+interface LiveState {
+  key: string;
+  title: string;
+  artist: string;
+  art: string;
+  url: string;
+  duration: number;
+  progress: number;
+  polledAt: number;
+  isPlaying: boolean;
+  shuffle: boolean;
+  repeat: RepeatMode;
+  device: string;
+  deviceType: string;
+}
+
+interface SpotifyImage {
+  url?: string;
+  width?: number | null;
+  height?: number | null;
+}
+
+interface SpotifyArtist {
+  name?: string;
+}
+
+interface SpotifyItem {
+  id?: string;
+  uri?: string;
+  type?: string;
+  name?: string;
+  duration_ms?: number;
+  is_local?: boolean;
+  artists?: SpotifyArtist[];
+  album?: { name?: string; images?: SpotifyImage[] };
+  show?: { name?: string; images?: SpotifyImage[] };
+  images?: SpotifyImage[];
+  external_urls?: { spotify?: string };
+}
+
+interface SpotifyPlayerResponse {
+  device?: { name?: string; type?: string; volume_percent?: number | null } | null;
+  shuffle_state?: boolean | null;
+  repeat_state?: string | null;
+  progress_ms?: number | null;
+  is_playing?: boolean;
+  currently_playing_type?: string;
+  item?: SpotifyItem | null;
+}
+
+class AuthMissingError extends Error {}
 
 function normalizeSpotifyUrl(input: string): string | null {
   const value = input.trim();
@@ -128,6 +211,72 @@ function kindLabel(url: string): string {
   }
 }
 
+function pickImage(images?: SpotifyImage[]): string {
+  if (!Array.isArray(images)) return '';
+  const valid = images.filter((im): im is { url: string; width?: number | null } => typeof im?.url === 'string' && im.url.length > 0);
+  if (valid.length === 0) return '';
+  const sorted = [...valid].sort((a, b) => (a.width ?? 0) - (b.width ?? 0));
+  return (sorted.find((im) => (im.width ?? 0) >= 160 && (im.width ?? 0) <= 640) ?? sorted[sorted.length - 1]).url;
+}
+
+function loadAuth(): StoredAuth | null {
+  const raw = load<unknown>('spotifyAuth', null);
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.accessToken !== 'string' || typeof r.refreshToken !== 'string' || typeof r.expiresAt !== 'number') return null;
+  return {
+    accessToken: r.accessToken,
+    refreshToken: r.refreshToken,
+    expiresAt: r.expiresAt,
+    clientId: typeof r.clientId === 'string' ? r.clientId : '',
+    scope: typeof r.scope === 'string' ? r.scope : '',
+  };
+}
+
+function loadPending(): PendingAuth | null {
+  try {
+    const raw = sessionStorage.getItem(PKCE_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as Record<string, unknown>;
+    if (typeof p.verifier !== 'string' || typeof p.state !== 'string' || typeof p.redirectUri !== 'string') return null;
+    return {
+      verifier: p.verifier,
+      state: p.state,
+      redirectUri: p.redirectUri,
+      clientId: typeof p.clientId === 'string' ? p.clientId : '',
+      returnHash: typeof p.returnHash === 'string' ? p.returnHash : '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+function clearPending(): void {
+  try {
+    sessionStorage.removeItem(PKCE_KEY);
+  } catch {
+    // ignore storage failures
+  }
+}
+
+function randomString(length: number): string {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  let out = '';
+  for (let i = 0; i < length; i++) out += chars[bytes[i] % chars.length];
+  return out;
+}
+
+async function sha256Base64Url(input: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input)));
+  let binary = '';
+  digest.forEach((byte) => {
+    binary += String.fromCharCode(byte);
+  });
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
 let apiPromise: Promise<IFrameAPI> | null = null;
 
 function loadIframeApi(): Promise<IFrameAPI> {
@@ -148,8 +297,11 @@ function loadIframeApi(): Promise<IFrameAPI> {
 
 export function initSpotify(): void {
   const bar = byId('miniPlayer');
+  const body = document.body;
   const wave = byId('mpWave');
   const seek = byId<HTMLInputElement>('mpSeek');
+  const curTime = byId('mpCur');
+  const durTime = byId('mpDur');
   const playBtn = byId<HTMLButtonElement>('mpPlay');
   const prevBtn = byId<HTMLButtonElement>('mpPrev');
   const nextBtn = byId<HTMLButtonElement>('mpNext');
@@ -158,6 +310,24 @@ export function initSpotify(): void {
   const nowTitle = byId('mpTitle');
   const nowArtist = byId('mpArtist');
   const nowArt = byId<HTMLImageElement>('mpArt');
+  const deviceEl = byId('mpDevice');
+  const connectBtn = byId<HTMLButtonElement>('mpConnect');
+  const statusEl = byId('mpStatus');
+
+  const spLive = byId('spLive');
+  const spLiveTitle = byId('spLiveTitle');
+  const spLiveText = byId('spLiveText');
+  const spLiveBtn = byId<HTMLButtonElement>('spLiveBtn');
+  const spSetup = byId<HTMLDetailsElement>('spSetup');
+  const spRedirect = byId('spRedirect');
+  const spCopyUri = byId<HTMLButtonElement>('spCopyUri');
+  const spClientId = byId<HTMLInputElement>('spClientId');
+  const spConnect = byId<HTMLButtonElement>('spConnect');
+  const spSetupHint = byId('spSetupHint');
+  const spMsg = byId('spMsg');
+  const sfBtn = byId<HTMLButtonElement>('sfBtn');
+  const sfHint = byId('sfHint');
+  const su = byId<HTMLInputElement>('su');
 
   wave.replaceChildren(
     ...WAVE.map((h, i) => {
@@ -169,6 +339,33 @@ export function initSpotify(): void {
     }),
   );
 
+  // --- Account connection (Authorization Code + PKCE, no server secret needed) ---
+  const storedClient = load<unknown>('spotifyClientId', '');
+  let clientId = typeof storedClient === 'string' ? storedClient.trim() : '';
+  let auth: StoredAuth | null = loadAuth();
+  if (auth?.clientId) {
+    clientId = auth.clientId;
+    save('spotifyClientId', clientId);
+  }
+
+  // --- Bar state ---
+  let statusMsg = '';
+  let statusSticky = false;
+  let statusTimer = 0;
+  let dragging = false;
+
+  // Live (Spotify account) playback state
+  let live: LiveState | null = null;
+  let liveLoaded = false;
+  let liveFail = 0;
+  let liveBackoff = 0;
+  let polling = false;
+  let pollTimer = 0;
+  let pollAgain = false;
+  let refreshing: Promise<RefreshResult> | null = null;
+  let endPinged = false;
+
+  // In-page embed fallback state
   const queue: string[] = [];
   const storedQueue = load<unknown>('spotifyQueue', []);
   if (Array.isArray(storedQueue)) {
@@ -179,100 +376,695 @@ export function initSpotify(): void {
     }
     while (queue.length > MAX_QUEUE) queue.shift();
   }
+  const storedSaved = load<unknown>('spotify', '');
+  const savedEmbedUrl = typeof storedSaved === 'string' ? normalizeSpotifyUrl(storedSaved) : null;
 
   let index = -1;
   let currentUrl = '';
+  let embedLoaded = false;
   let controllerUrl = '';
   let controller: EmbedController | null = null;
   let creating: Promise<EmbedController> | null = null;
   let duration = 0;
   let position = 0;
+  let embedPosAt = performance.now();
   let paused = true;
   let endHandled = false;
-  let dragging = false;
   let shuffle = load<boolean>('spotifyShuffle', false) === true;
   let repeat = load<boolean>('spotifyRepeat', false) === true;
   let nowKey = '';
   let nowSeq = 0;
+  let embedNow = { title: 'Spotify', artist: '', art: '' };
+  const domNow = { title: '\u0000', artist: '\u0000', art: '\u0000' };
 
-  const isCollection = (): boolean => {
+  const TOKEN_RE = /\/me\/player(?:\/|$)/;
+
+  function redirectUri(): string {
+    return `${location.origin}${location.pathname}`;
+  }
+
+  function computedMode(): BarMode {
+    if (auth) return live ? 'live' : 'idle';
+    return embedLoaded ? 'embed' : 'connect';
+  }
+
+  function fmt(ms: number): string {
+    const total = Math.max(0, Math.floor((Number.isFinite(ms) ? ms : 0) / 1000));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+  }
+
+  function setStatus(msg: string, sticky = false, ms = 8000): void {
+    window.clearTimeout(statusTimer);
+    statusTimer = 0;
+    statusMsg = msg;
+    statusSticky = sticky && msg !== '';
+    if (msg && !sticky) {
+      statusTimer = window.setTimeout(() => {
+        statusTimer = 0;
+        statusMsg = '';
+        render();
+      }, ms);
+    }
+    render();
+  }
+
+  function setSticky(msg: string): void {
+    if (statusMsg === msg && statusSticky) return;
+    setStatus(msg, true);
+  }
+
+  function clearSticky(): void {
+    if (!statusSticky) return;
+    window.clearTimeout(statusTimer);
+    statusTimer = 0;
+    statusMsg = '';
+    statusSticky = false;
+    render();
+  }
+
+  function setNowDom(title: string, artist: string, art: string): void {
+    if (domNow.title !== title) {
+      domNow.title = title;
+      nowTitle.textContent = title;
+    }
+    if (domNow.artist !== artist) {
+      domNow.artist = artist;
+      nowArtist.textContent = artist;
+      nowArtist.hidden = !artist;
+    }
+    if (domNow.art !== art) {
+      domNow.art = art;
+      if (art) {
+        nowArt.src = art;
+        nowArt.alt = title ? `${title} cover` : '';
+        nowArt.hidden = false;
+      } else {
+        nowArt.hidden = true;
+        nowArt.removeAttribute('src');
+        nowArt.alt = '';
+      }
+    } else if (art && title && nowArt.alt !== `${title} cover`) {
+      nowArt.alt = `${title} cover`;
+    }
+  }
+
+  function renderTimeline(pos: number, total: number): void {
+    const safeTotal = Math.max(0, total);
+    const safePos = safeTotal > 0 ? Math.min(safeTotal, Math.max(0, pos)) : 0;
+    durTime.textContent = fmt(safeTotal);
+    curTime.textContent = fmt(safePos);
+    const ratio = safeTotal > 0 ? safePos / safeTotal : 0;
+    seek.value = String(Math.round(ratio * 1000));
+    seek.style.setProperty('--fill', `${(ratio * 100).toFixed(2)}%`);
+    seek.setAttribute('aria-valuetext', `${fmt(safePos)} of ${fmt(safeTotal)}`);
+  }
+
+  function livePosition(): number {
+    if (!live) return 0;
+    const delta = live.isPlaying ? performance.now() - live.polledAt : 0;
+    const raw = live.progress + delta;
+    return live.duration > 0 ? Math.max(0, Math.min(live.duration, raw)) : Math.max(0, raw);
+  }
+
+  function embedPosition(): number {
+    if (duration <= 0) return 0;
+    const delta = !paused ? performance.now() - embedPosAt : 0;
+    return Math.max(0, Math.min(duration, position + delta));
+  }
+
+  function pauseEmbed(): void {
+    if (controller && !paused) controller.pause();
+  }
+
+  function renderSpotifyCard(): void {
+    const connected = !!auth;
+    spLive.dataset.state = connected ? 'on' : 'off';
+    if (connected) {
+      spLiveTitle.textContent = live?.device ? `Connected — ${live.device}` : 'Connected to Spotify';
+      spLiveText.textContent = live
+        ? live.isPlaying
+          ? `Playing ${live.title}${live.artist ? ' — ' + live.artist : ''} · control it from the bar above or paste a link below.`
+          : `Paused on ${live.title}${live.artist ? ' — ' + live.artist : ''} · control it from the bar above or paste a link below.`
+        : 'Start a song in the Spotify app (or paste a link below) and it appears in the bar above.';
+      spLiveBtn.textContent = 'Disconnect';
+      spLiveBtn.title = 'Disconnect Spotify from MindDesk';
+      spSetupHint.textContent = SETUP_HINT;
+    } else {
+      spLiveTitle.textContent = 'Spotify account';
+      spLiveText.textContent =
+        'Connect your Spotify account to see what is playing in your Spotify app and pause, skip or seek it from MindDesk.';
+      spLiveBtn.textContent = clientId ? 'Connect Spotify' : 'Set up';
+      spLiveBtn.title = clientId ? 'Connect your Spotify account' : 'Open the one-time setup';
+    }
+    if (document.activeElement !== spClientId) spClientId.value = clientId;
+    spRedirect.textContent = redirectUri();
+    const sfConnected = connected;
+    sfBtn.textContent = sfConnected ? 'Play on Spotify' : 'Load player';
+    sfHint.textContent = sfConnected
+      ? 'Paste a playlist, album or track link to start it on your active Spotify device.'
+      : 'Paste a song or playlist link, press Load player, and the mini player follows you across every page.';
+    su.placeholder = sfConnected ? 'Paste a link to play it on your Spotify app' : 'Paste a Spotify playlist, album, or track link';
+  }
+
+  function render(): void {
+    const m = computedMode();
+    bar.dataset.mode = m;
+    if (body.dataset.spotify !== m) body.dataset.spotify = m;
+    statusEl.textContent = statusMsg;
+    statusEl.hidden = !statusMsg;
+    spMsg.textContent = statusMsg;
+    spMsg.hidden = !statusMsg;
+    connectBtn.hidden = m !== 'connect';
+
+    let playingNow = false;
+    if (m === 'live' && live) {
+      setNowDom(live.title, live.artist, live.art);
+      deviceEl.textContent = live.device ? `On ${live.device}` : '';
+      deviceEl.hidden = !live.device;
+      deviceEl.title = live.device ? `Spotify is playing on ${live.device}` : '';
+      playingNow = live.isPlaying;
+      playBtn.disabled = false;
+      prevBtn.disabled = false;
+      nextBtn.disabled = false;
+      shuffleBtn.disabled = false;
+      shuffleBtn.setAttribute('aria-pressed', String(live.shuffle));
+      shuffleBtn.title = live.shuffle ? 'Shuffle on (Spotify)' : 'Shuffle off (Spotify)';
+      repeatBtn.disabled = false;
+      repeatBtn.setAttribute('aria-pressed', String(live.repeat !== 'off'));
+      repeatBtn.dataset.repeat = live.repeat;
+      repeatBtn.title =
+        live.repeat === 'track' ? 'Repeat one (Spotify)' : live.repeat === 'context' ? 'Repeat all (Spotify)' : 'Repeat off (Spotify)';
+      seek.disabled = live.duration <= 0;
+      if (!dragging) renderTimeline(livePosition(), live.duration);
+      if (live.isPlaying) pauseEmbed();
+    } else if (m === 'embed') {
+      setNowDom(embedNow.title, embedNow.artist, embedNow.art);
+      deviceEl.hidden = true;
+      playingNow = !paused;
+      playBtn.disabled = false;
+      const collection = isCollection();
+      shuffleBtn.disabled = collection || queue.length < 2;
+      shuffleBtn.setAttribute('aria-pressed', String(shuffle));
+      shuffleBtn.title = shuffleBtn.disabled ? 'Open 2 or more Spotify links to shuffle' : 'Shuffle opened Spotify links';
+      repeatBtn.disabled = false;
+      repeatBtn.setAttribute('aria-pressed', String(repeat));
+      repeatBtn.dataset.repeat = repeat ? 'context' : 'off';
+      repeatBtn.title = repeat ? 'Repeat on' : 'Repeat off';
+      const canNext = collection || repeat || (shuffle && queue.length > 1) || index < queue.length - 1;
+      nextBtn.disabled = !canNext;
+      nextBtn.title = canNext ? 'Next' : 'Open another Spotify link or turn on repeat';
+      prevBtn.disabled = false;
+      prevBtn.title = 'Previous / restart';
+      seek.disabled = duration <= 0;
+      if (!dragging) renderTimeline(embedPosition(), duration);
+    } else if (m === 'idle') {
+      if (liveLoaded) setNowDom('Nothing playing on Spotify', 'Start a song in the Spotify app and it shows up here', '');
+      else setNowDom('Connecting to Spotify…', 'Checking what is playing', '');
+      deviceEl.hidden = true;
+      playingNow = false;
+    } else {
+      setNowDom('Spotify', 'Connect to see what you are listening to', '');
+      deviceEl.hidden = true;
+      playingNow = false;
+    }
+
+    bar.classList.toggle('playing', playingNow);
+    playBtn.setAttribute('aria-label', playingNow ? 'Pause' : 'Play');
+    playBtn.title = playingNow ? 'Pause' : 'Play';
+    renderSpotifyCard();
+  }
+
+  // --- Token handling ---
+  async function refreshAuth(force = false): Promise<string | null> {
+    if (!auth) return null;
+    if (!force && auth.expiresAt - Date.now() > 60_000) return auth.accessToken;
+    if (refreshing) {
+      const pending = await refreshing;
+      return pending.token;
+    }
+    if (!auth.refreshToken) {
+      expireAuth();
+      return null;
+    }
+    const current = auth;
+    refreshing = (async (): Promise<RefreshResult> => {
+      try {
+        const r = await fetch(TOKEN_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            grant_type: 'refresh_token',
+            refresh_token: current.refreshToken,
+            client_id: current.clientId || clientId,
+          }),
+        });
+        if (!r.ok) return { token: null, invalid: r.status === 400 || r.status === 401 };
+        const d = (await r.json()) as { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown; scope?: unknown };
+        if (typeof d.access_token !== 'string') return { token: null, invalid: false };
+        if (!auth || auth !== current) return { token: d.access_token, invalid: false };
+        auth = {
+          ...current,
+          accessToken: d.access_token,
+          refreshToken: typeof d.refresh_token === 'string' && d.refresh_token ? d.refresh_token : current.refreshToken,
+          expiresAt: Date.now() + (typeof d.expires_in === 'number' ? d.expires_in : 3600) * 1000,
+          scope: typeof d.scope === 'string' ? d.scope : current.scope,
+        };
+        save('spotifyAuth', auth);
+        return { token: auth.accessToken, invalid: false };
+      } catch {
+        return { token: null, invalid: false };
+      }
+    })();
+    let result: RefreshResult;
+    try {
+      result = await refreshing;
+    } finally {
+      refreshing = null;
+    }
+    if (!result.token && result.invalid) {
+      expireAuth();
+      return null;
+    }
+    return result.token;
+  }
+
+  async function ensureToken(): Promise<string | null> {
+    if (!auth) return null;
+    if (auth.expiresAt - Date.now() > 60_000) return auth.accessToken;
+    return refreshAuth(true);
+  }
+
+  async function apiFetch(path: string, init: RequestInit = {}, retry = true): Promise<Response> {
+    const token = await ensureToken();
+    if (!token) throw new AuthMissingError('Not connected to Spotify');
+    const headers = new Headers(init.headers);
+    headers.set('Authorization', `Bearer ${token}`);
+    if (init.body !== undefined && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+    const r = await fetch(`https://api.spotify.com/v1${path}`, { ...init, headers });
+    if (r.status === 401 && retry && TOKEN_RE.test(path)) {
+      const fresh = await refreshAuth(true);
+      if (fresh) return apiFetch(path, init, false);
+    }
+    return r;
+  }
+
+  async function apiError(r: Response): Promise<{ message: string; reason: string }> {
+    try {
+      const d = (await r.json()) as { error?: unknown };
+      const e = d.error;
+      if (typeof e === 'string') return { message: e, reason: '' };
+      if (e && typeof e === 'object') {
+        const o = e as { message?: unknown; reason?: unknown };
+        return { message: typeof o.message === 'string' ? o.message : '', reason: typeof o.reason === 'string' ? o.reason : '' };
+      }
+    } catch {
+      // ignore malformed error bodies
+    }
+    return { message: '', reason: '' };
+  }
+
+  function friendlyError(status: number, message: string, reason = ''): string {
+    const m = message.toLowerCase();
+    const rs = reason.toUpperCase();
+    if (status === 403 && (rs === 'PREMIUM_REQUIRED' || m.includes('premium'))) {
+      return 'Spotify Premium is required to control playback (pause, skip, seek) from MindDesk.';
+    }
+    if (status === 404 || rs === 'NO_ACTIVE_DEVICE') return 'Open Spotify on a device, press play once, then try again.';
+    if (status === 429) return 'Spotify is rate-limiting requests — try again in a moment.';
+    if (status === 401) return 'Spotify session expired. Press Connect Spotify to reconnect.';
+    if (status === 403) return 'Spotify blocked that action (an ad, a local file, or a restricted device).';
+    if (status >= 500) return 'Spotify is having trouble right now. Try again in a moment.';
+    return message ? `Spotify: ${message}` : 'Spotify could not do that right now.';
+  }
+
+  // --- Live playback (Spotify Web API) ---
+  function schedulePoll(delay?: number): void {
+    window.clearTimeout(pollTimer);
+    pollTimer = 0;
+    if (!auth) return;
+    const ms =
+      delay ??
+      (document.hidden ? 15000 : (live?.isPlaying ? 2500 : 5000) + (liveBackoff > 0 ? liveBackoff : 0));
+    pollTimer = window.setTimeout(() => {
+      pollTimer = 0;
+      void pollLive();
+    }, ms);
+  }
+
+  function nudge(ms = 650): void {
+    window.clearTimeout(pollTimer);
+    pollTimer = 0;
+    if (!auth) return;
+    pollTimer = window.setTimeout(() => {
+      pollTimer = 0;
+      if (polling) {
+        pollAgain = true;
+        return;
+      }
+      void pollLive();
+    }, ms);
+  }
+
+  function applyLive(data: SpotifyPlayerResponse): void {
+    const item = data.item ?? null;
+    const playing = data.is_playing === true;
+    const type = String(data.currently_playing_type ?? item?.type ?? 'unknown');
+    if (!item && !playing && type !== 'ad') {
+      live = null;
+      endPinged = false;
+      render();
+      return;
+    }
+    let key = '';
+    let title = '';
+    let artist = '';
+    let art = '';
+    let url = '';
+    if (item) {
+      key = item.uri || item.id || `${item.name ?? ''}:${item.duration_ms ?? 0}`;
+      if (item.type === 'episode' || item.show) {
+        title = item.name || 'Podcast';
+        artist = item.show?.name || 'Podcast';
+        art = pickImage(item.images) || pickImage(item.show?.images);
+      } else {
+        title = item.name || 'Unknown track';
+        artist = (item.artists ?? [])
+          .map((a) => a.name)
+          .filter((n): n is string => !!n)
+          .join(', ');
+        if (!artist) artist = item.is_local ? 'Local file' : 'Unknown artist';
+        art = pickImage(item.album?.images) || pickImage(item.images);
+      }
+      url = item.external_urls?.spotify || '';
+    } else {
+      key = `${type}:${data.device?.name ?? ''}`;
+      title = type === 'ad' ? 'Advertisement' : 'Spotify';
+      artist = data.device?.name ? `Playing on ${data.device.name}` : 'Spotify';
+    }
+    const prev = live;
+    const sameKey = prev?.key === key;
+    const repeatState: RepeatMode = data.repeat_state === 'context' || data.repeat_state === 'track' ? data.repeat_state : 'off';
+    const dur = typeof item?.duration_ms === 'number' && item.duration_ms > 0 ? item.duration_ms : sameKey ? prev!.duration : 0;
+    const progress = Math.max(0, typeof data.progress_ms === 'number' ? data.progress_ms : 0);
+    live = {
+      key,
+      title,
+      artist,
+      art,
+      url,
+      duration: dur,
+      progress,
+      polledAt: performance.now(),
+      isPlaying: playing,
+      shuffle: data.shuffle_state === true,
+      repeat: repeatState,
+      device: data.device?.name || '',
+      deviceType: data.device?.type || '',
+    };
+    if (!sameKey || (dur > 0 && progress < dur - 1500)) endPinged = false;
+    if (playing) pauseEmbed();
+    render();
+  }
+
+  async function pollLive(): Promise<void> {
+    if (!auth || polling) return;
+    polling = true;
+    try {
+      const r = await apiFetch('/me/player?additional_types=episode');
+      if (!auth) return;
+      if (r.status === 204) {
+        liveLoaded = true;
+        live = null;
+        liveFail = 0;
+        liveBackoff = 0;
+        endPinged = false;
+        clearSticky();
+        render();
+      } else if (r.ok) {
+        const data = (await r.json()) as SpotifyPlayerResponse;
+        if (!auth) return;
+        liveLoaded = true;
+        liveFail = 0;
+        liveBackoff = 0;
+        clearSticky();
+        applyLive(data);
+      } else if (r.status === 429) {
+        const retry = Number(r.headers.get('Retry-After') ?? '3');
+        liveBackoff = Math.min(30000, Math.max(1000, (Number.isFinite(retry) ? retry : 3) * 1000));
+      } else if (r.status === 403) {
+        const err = await apiError(r);
+        if (!auth) return;
+        liveLoaded = true;
+        setSticky(friendlyError(403, err.message, err.reason));
+      } else {
+        liveFail++;
+        if (liveFail >= 2) setSticky("Can't reach Spotify. Retrying…");
+      }
+    } catch (err) {
+      if (!(err instanceof AuthMissingError)) {
+        liveFail++;
+        if (liveFail >= 2) setSticky("Can't reach Spotify. Retrying…");
+      }
+    } finally {
+      polling = false;
+      if (auth) {
+        if (pollAgain) {
+          pollAgain = false;
+          schedulePoll(600);
+        } else {
+          schedulePoll();
+        }
+      }
+    }
+  }
+
+  function startLive(): void {
+    liveLoaded = false;
+    live = null;
+    liveFail = 0;
+    liveBackoff = 0;
+    endPinged = false;
+    pollAgain = false;
+    pauseEmbed();
+    render();
+    void pollLive();
+  }
+
+  function stopLive(): void {
+    window.clearTimeout(pollTimer);
+    pollTimer = 0;
+    pollAgain = false;
+    live = null;
+    liveLoaded = false;
+    liveFail = 0;
+    liveBackoff = 0;
+    endPinged = false;
+    refreshing = null;
+  }
+
+  function disconnectManual(): void {
+    stopLive();
+    auth = null;
+    save('spotifyAuth', null);
+    spSetupHint.textContent = SETUP_HINT;
+    restoreEmbedIfAny();
+    setStatus('Spotify disconnected.', false, 4000);
+  }
+
+  function expireAuth(): void {
+    stopLive();
+    auth = null;
+    save('spotifyAuth', null);
+    restoreEmbedIfAny();
+    setStatus('Spotify session expired. Press Connect Spotify to reconnect.', true);
+  }
+
+  async function liveControl(fn: () => Promise<Response>): Promise<void> {
+    pauseEmbed();
+    try {
+      const r = await fn();
+      if (r.ok || r.status === 204) {
+        nudge(650);
+        return;
+      }
+      const err = await apiError(r);
+      setStatus(friendlyError(r.status, err.message, err.reason), false, 9000);
+      nudge(700);
+    } catch (e) {
+      if (e instanceof AuthMissingError) return;
+      setStatus('Could not reach Spotify. Check your connection.', false, 6000);
+    }
+  }
+
+  async function playOnSpotify(url: string): Promise<void> {
+    const match = url.match(/\/(track|episode|album|playlist|artist|show)\/([A-Za-z0-9]+)/);
+    if (!match) return;
+    const kind = match[1];
+    const id = match[2];
+    const payload =
+      kind === 'track' || kind === 'episode'
+        ? { uris: [`spotify:${kind}:${id}`] }
+        : { context_uri: `spotify:${kind}:${id}` };
+    pauseEmbed();
+    try {
+      const r = await apiFetch('/me/player/play', { method: 'PUT', body: JSON.stringify(payload) });
+      if (r.ok || r.status === 204) {
+        setStatus('Starting on Spotify…', false, 2500);
+        nudge(800);
+        window.setTimeout(() => {
+          if (auth) nudge(600);
+        }, 2200);
+        return;
+      }
+      const err = await apiError(r);
+      setStatus(friendlyError(r.status, err.message, err.reason), false, 9000);
+      nudge(700);
+    } catch (e) {
+      if (e instanceof AuthMissingError) return;
+      setStatus('Could not reach Spotify. Check your connection.', false, 6000);
+    }
+  }
+
+  function openSetup(hint?: string): void {
+    const open = (): void => {
+      spSetup.open = true;
+      spSetupHint.textContent = hint ?? SETUP_HINT;
+      spLive.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      spClientId.focus({ preventScroll: true });
+    };
+    if (body.dataset.page !== 'spotify') {
+      location.hash = 'spotify';
+      window.setTimeout(open, 90);
+    } else {
+      open();
+    }
+  }
+
+  async function startAuth(id: string): Promise<void> {
+    const clean = id.trim();
+    if (!clean) {
+      openSetup('Paste your Spotify Client ID first.');
+      return;
+    }
+    clientId = clean;
+    save('spotifyClientId', clean);
+    try {
+      const verifier = randomString(64);
+      const state = randomString(24);
+      const redirect = redirectUri();
+      const challenge = await sha256Base64Url(verifier);
+      const pending: PendingAuth = { verifier, state, redirectUri: redirect, clientId: clean, returnHash: location.hash };
+      sessionStorage.setItem(PKCE_KEY, JSON.stringify(pending));
+      const url = new URL(AUTHORIZE_URL);
+      url.search = new URLSearchParams({
+        response_type: 'code',
+        client_id: clean,
+        scope: SCOPES,
+        redirect_uri: redirect,
+        state,
+        code_challenge_method: 'S256',
+        code_challenge: challenge,
+      }).toString();
+      location.href = url.toString();
+    } catch {
+      setStatus('Could not start Spotify sign-in in this browser.', false, 8000);
+    }
+  }
+
+  async function handleRedirect(): Promise<void> {
+    const params = new URLSearchParams(location.search);
+    const code = params.get('code');
+    const state = params.get('state');
+    const error = params.get('error');
+    if (!code && !state && !error) return;
+    const pending = loadPending();
+    history.replaceState(null, '', location.pathname + location.hash);
+    if (pending?.returnHash && location.hash !== pending.returnHash) location.hash = pending.returnHash;
+    clearPending();
+    if (error) {
+      setStatus(error === 'access_denied' ? 'Spotify connection was cancelled.' : `Spotify sign-in failed (${error}).`, false, 9000);
+      return;
+    }
+    if (!code || !state || !pending || pending.state !== state) {
+      setStatus('Spotify sign-in expired. Press Connect Spotify to try again.', false, 9000);
+      return;
+    }
+    try {
+      const r = await fetch(TOKEN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'authorization_code',
+          code,
+          redirect_uri: pending.redirectUri,
+          client_id: pending.clientId || clientId,
+          code_verifier: pending.verifier,
+        }),
+      });
+      if (!r.ok) throw new Error(`token ${r.status}`);
+      const d = (await r.json()) as { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown; scope?: unknown };
+      if (typeof d.access_token !== 'string') throw new Error('missing token');
+      auth = {
+        accessToken: d.access_token,
+        refreshToken: typeof d.refresh_token === 'string' ? d.refresh_token : '',
+        expiresAt: Date.now() + (typeof d.expires_in === 'number' ? d.expires_in : 3600) * 1000,
+        clientId: pending.clientId || clientId,
+        scope: typeof d.scope === 'string' ? d.scope : SCOPES,
+      };
+      if (auth.clientId) {
+        clientId = auth.clientId;
+        save('spotifyClientId', clientId);
+      }
+      save('spotifyAuth', auth);
+      setStatus('');
+      startLive();
+    } catch {
+      setStatus('Could not finish connecting to Spotify. Please try again.', false, 9000);
+    }
+  }
+
+  // --- In-page embed fallback ---
+  function isCollection(): boolean {
     const kind = kindOf(currentUrl);
     return kind !== 'track' && kind !== 'episode';
-  };
+  }
 
-  const setNow = (title: string, artist: string, art: string): void => {
-    nowTitle.textContent = title;
-    nowArtist.textContent = artist;
-    nowArtist.hidden = !artist;
-    if (art) {
-      nowArt.src = art;
-      nowArt.alt = title ? `${title} cover` : '';
-      nowArt.hidden = false;
-    } else {
-      nowArt.hidden = true;
-      nowArt.removeAttribute('src');
-      nowArt.alt = '';
-    }
-  };
-
-  const showNow = async (
+  async function showNow(
     key: string,
     url: string | null,
     fallback?: { title: string; artist?: string },
-  ): Promise<void> => {
+  ): Promise<void> {
     if (key === nowKey) return;
     nowKey = key;
     const seq = ++nowSeq;
     const cached = url ? metaCache.get(url) : undefined;
     if (cached) {
-      setNow(cached.title, cached.artist || (url ? kindLabel(url) : ''), cached.art);
+      embedNow = { title: cached.title, artist: cached.artist || (url ? kindLabel(url) : ''), art: cached.art };
+      if (computedMode() === 'embed') render();
       return;
     }
-    if (fallback) setNow(fallback.title, fallback.artist ?? '', '');
+    if (fallback) {
+      embedNow = { title: fallback.title, artist: fallback.artist ?? '', art: '' };
+      if (computedMode() === 'embed') render();
+    }
     if (!url) return;
     const meta = await fetchMeta(url);
     if (seq !== nowSeq || !meta) return;
-    setNow(meta.title, meta.artist || kindLabel(url), meta.art);
-  };
+    embedNow = { title: meta.title, artist: meta.artist || kindLabel(url), art: meta.art };
+    if (computedMode() === 'embed') render();
+  }
 
-  const showPlayingUri = (uri: unknown): void => {
+  function showPlayingUri(uri: unknown): void {
     if (typeof uri !== 'string') return;
     const m = uri.match(/^spotify:(track|episode):([A-Za-z0-9]+)$/);
     if (!m) return;
     void showNow(`uri:${uri}`, `https://open.spotify.com/${m[1]}/${m[2]}`);
-  };
+  }
 
-  const fmt = (ms: number): string => {
-    const total = Math.max(0, Math.floor(ms / 1000));
-    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
-  };
-
-  const updateButtons = (): void => {
-    const collection = isCollection();
-    shuffleBtn.disabled = collection || queue.length < 2;
-    shuffleBtn.setAttribute('aria-pressed', String(shuffle));
-    shuffleBtn.title = shuffleBtn.disabled ? 'Open 2 or more Spotify links to shuffle' : 'Shuffle opened Spotify links';
-    repeatBtn.setAttribute('aria-pressed', String(repeat));
-    repeatBtn.title = repeat ? 'Repeat on' : 'Repeat off';
-    const canNext = collection || repeat || (shuffle && queue.length > 1) || index < queue.length - 1;
-    nextBtn.disabled = !canNext;
-    nextBtn.title = canNext ? 'Next' : 'Open another Spotify link or turn on repeat';
-  };
-
-  const render = (): void => {
-    const ratio = duration > 0 ? Math.min(1, Math.max(0, position / duration)) : 0;
-    if (!dragging) {
-      seek.value = String(Math.round(ratio * 1000));
-      seek.style.setProperty('--fill', `${(ratio * 100).toFixed(2)}%`);
-    }
-    seek.setAttribute('aria-valuetext', `${fmt(position)} of ${fmt(duration)}`);
-    bar.classList.toggle('playing', !paused);
-    playBtn.setAttribute('aria-label', paused ? 'Play' : 'Pause');
-    playBtn.title = paused ? 'Play' : 'Pause';
-    updateButtons();
-  };
-
-  const replay = (): void => {
+  function replay(): void {
     if (!controller) return;
     if (isCollection()) {
       controller.loadEntity(currentUrl);
@@ -281,9 +1073,9 @@ export function initSpotify(): void {
       controller.seek(0);
       controller.play();
     }
-  };
+  }
 
-  const bind = (ctrl: EmbedController): void => {
+  function bind(ctrl: EmbedController): void {
     ctrl.addListener('playback_started', (e) => {
       showPlayingUri(e.data?.playingURI);
     });
@@ -291,8 +1083,14 @@ export function initSpotify(): void {
       const d = e.data ?? {};
       const wasPaused = paused;
       if (typeof d.duration === 'number') duration = d.duration;
-      if (typeof d.position === 'number') position = d.position;
-      if (typeof d.isPaused === 'boolean') paused = d.isPaused;
+      if (typeof d.position === 'number') {
+        position = d.position;
+        embedPosAt = performance.now();
+      }
+      if (typeof d.isPaused === 'boolean') {
+        paused = d.isPaused;
+        embedPosAt = performance.now();
+      }
       showPlayingUri(d.playingURI);
       const atEnd = duration > 0 && position >= duration - 700;
       if (!paused || !atEnd) endHandled = false;
@@ -300,15 +1098,15 @@ export function initSpotify(): void {
         endHandled = true;
         replay();
       }
-      render();
+      if (computedMode() === 'embed') render();
     });
     ctrl.addListener('playback_error', () => {
       paused = true;
-      render();
+      if (computedMode() === 'embed') render();
     });
-  };
+  }
 
-  const ensureController = (url: string): Promise<EmbedController> => {
+  function ensureController(url: string): Promise<EmbedController> {
     if (controller) return Promise.resolve(controller);
     if (!creating) {
       creating = loadIframeApi()
@@ -330,20 +1128,21 @@ export function initSpotify(): void {
         });
     }
     return creating;
-  };
+  }
 
-  const goTo = async (target: number, autoplay: boolean): Promise<void> => {
+  async function goTo(target: number, autoplay: boolean): Promise<void> {
     if (target < 0 || target >= queue.length) return;
     index = target;
     currentUrl = queue[target];
     save('spotify', currentUrl);
     save('spotifyQueue', queue);
+    embedLoaded = true;
     duration = 0;
     position = 0;
+    embedPosAt = performance.now();
     paused = true;
     endHandled = false;
     dragging = false;
-    bar.hidden = false;
     render();
     void showNow(`url:${currentUrl}`, currentUrl, { title: 'Spotify', artist: kindLabel(currentUrl) });
     try {
@@ -356,16 +1155,58 @@ export function initSpotify(): void {
     } catch (err) {
       throw err;
     }
-  };
+  }
 
+  function restoreEmbedIfAny(): void {
+    const target = currentUrl || savedEmbedUrl;
+    if (!target) {
+      render();
+      return;
+    }
+    let i = queue.indexOf(target);
+    if (i === -1) {
+      queue.push(target);
+      while (queue.length > MAX_QUEUE) queue.shift();
+      i = queue.length - 1;
+    }
+    void goTo(i, false).catch(() => {});
+  }
+
+  // --- Bar controls ---
   playBtn.onclick = () => {
+    const m = computedMode();
+    if (m === 'live' && live) {
+      const nextPlaying = !live.isPlaying;
+      live.progress = livePosition();
+      live.polledAt = performance.now();
+      live.isPlaying = nextPlaying;
+      render();
+      pauseEmbed();
+      const target = nextPlaying ? '/me/player/play' : '/me/player/pause';
+      void liveControl(() => apiFetch(target, { method: 'PUT' }));
+      return;
+    }
     controller?.togglePlay();
   };
 
   prevBtn.onclick = () => {
+    const m = computedMode();
+    if (m === 'live' && live) {
+      const pos = livePosition();
+      if (pos > 3000) {
+        live.progress = 0;
+        live.polledAt = performance.now();
+        renderTimeline(0, live.duration);
+        void liveControl(() => apiFetch('/me/player/seek?position_ms=0', { method: 'PUT' }));
+      } else {
+        void liveControl(() => apiFetch('/me/player/previous', { method: 'POST' }));
+      }
+      return;
+    }
     if (!controller) return;
-    if (position > 3000) {
+    if (embedPosition() > 3000) {
       position = 0;
+      embedPosAt = performance.now();
       controller.seek(0);
       render();
       return;
@@ -375,11 +1216,17 @@ export function initSpotify(): void {
       return;
     }
     position = 0;
+    embedPosAt = performance.now();
     controller.seek(0);
     render();
   };
 
   nextBtn.onclick = () => {
+    const m = computedMode();
+    if (m === 'live' && live) {
+      void liveControl(() => apiFetch('/me/player/next', { method: 'POST' }));
+      return;
+    }
     if (!controller) return;
     if (isCollection()) {
       if (duration > 0) {
@@ -403,12 +1250,29 @@ export function initSpotify(): void {
   };
 
   shuffleBtn.onclick = () => {
+    const m = computedMode();
+    if (m === 'live' && live) {
+      const next = !live.shuffle;
+      live.shuffle = next;
+      render();
+      void liveControl(() => apiFetch(`/me/player/shuffle?state=${next}`, { method: 'PUT' }));
+      return;
+    }
     shuffle = !shuffle;
     save('spotifyShuffle', shuffle);
     render();
   };
 
   repeatBtn.onclick = () => {
+    const m = computedMode();
+    if (m === 'live' && live) {
+      const order: RepeatMode[] = ['off', 'context', 'track'];
+      const next = order[(order.indexOf(live.repeat) + 1) % order.length];
+      live.repeat = next;
+      render();
+      void liveControl(() => apiFetch(`/me/player/repeat?state=${next}`, { method: 'PUT' }));
+      return;
+    }
     repeat = !repeat;
     save('spotifyRepeat', repeat);
     render();
@@ -421,12 +1285,26 @@ export function initSpotify(): void {
     dragging = true;
     const ratio = Number(seek.value) / 1000;
     seek.style.setProperty('--fill', `${(ratio * 100).toFixed(2)}%`);
+    const total = computedMode() === 'live' && live ? live.duration : duration;
+    if (total > 0) curTime.textContent = fmt(total * ratio);
   });
   seek.addEventListener('change', () => {
     const ratio = Number(seek.value) / 1000;
     dragging = false;
+    const m = computedMode();
+    if (m === 'live' && live) {
+      if (live.duration > 0) {
+        const target = Math.min(live.duration, Math.max(0, Math.round(live.duration * ratio)));
+        live.progress = target;
+        live.polledAt = performance.now();
+        renderTimeline(target, live.duration);
+        void liveControl(() => apiFetch(`/me/player/seek?position_ms=${target}`, { method: 'PUT' }));
+      }
+      return;
+    }
     if (controller && duration > 0) {
       position = Math.round(duration * ratio);
+      embedPosAt = performance.now();
       controller.seek(Math.max(0, Math.floor((duration / 1000) * ratio)));
       render();
     }
@@ -438,13 +1316,76 @@ export function initSpotify(): void {
   seek.addEventListener('pointercancel', stopDrag);
   seek.addEventListener('blur', stopDrag);
 
+  connectBtn.onclick = () => {
+    if (auth) return;
+    if (clientId) void startAuth(clientId);
+    else openSetup('Paste your Spotify Client ID below to connect.');
+  };
+
+  spLiveBtn.onclick = () => {
+    if (auth) {
+      disconnectManual();
+      return;
+    }
+    if (clientId) void startAuth(clientId);
+    else openSetup('Paste your Spotify Client ID above to connect.');
+  };
+
+  spConnect.onclick = () => {
+    const id = spClientId.value.trim();
+    if (!/^[A-Za-z0-9]{16,64}$/.test(id)) {
+      spSetupHint.textContent = 'That Client ID does not look right — copy the Client ID from your Spotify app settings.';
+      spClientId.focus();
+      return;
+    }
+    spSetupHint.textContent = SETUP_HINT;
+    void startAuth(id);
+  };
+
+  spClientId.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      spConnect.click();
+    }
+  });
+
+  spCopyUri.onclick = async () => {
+    const text = redirectUri();
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(spRedirect);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+      try {
+        copied = document.execCommand('copy');
+      } catch {
+        copied = false;
+      }
+      sel?.removeAllRanges();
+    }
+    spCopyUri.textContent = copied ? 'Copied!' : 'Select & copy';
+    window.setTimeout(() => {
+      spCopyUri.textContent = 'Copy';
+    }, 1800);
+  };
+
   const loadForm = byId<HTMLFormElement>('sf');
   const urlInput = byId<HTMLInputElement>('su');
   loadForm.onsubmit = (e) => {
     e.preventDefault();
     const url = normalizeSpotifyUrl(urlInput.value);
     if (!url) {
-      alert('Paste a Spotify playlist, album or track link.');
+      setStatus('Paste a Spotify playlist, album, track or episode link.', false, 6000);
+      return;
+    }
+    urlInput.value = '';
+    if (auth) {
+      void playOnSpotify(url);
       return;
     }
     let target = queue.indexOf(url);
@@ -453,9 +1394,8 @@ export function initSpotify(): void {
       while (queue.length > MAX_QUEUE) queue.shift();
       target = queue.length - 1;
     }
-    urlInput.value = '';
     void goTo(target, true).catch(() => {
-      alert('Could not load the Spotify player. Check your connection and try again.');
+      setStatus('Could not load the Spotify player. Check your connection and try again.', false, 8000);
     });
   };
 
@@ -467,16 +1407,52 @@ export function initSpotify(): void {
     window.open(`https://open.spotify.com/search/${encodeURIComponent(q)}`, '_blank', 'noopener,noreferrer');
   };
 
-  const saved = normalizeSpotifyUrl(load<string>('spotify', ''));
-  if (saved) {
-    let i = queue.indexOf(saved);
-    if (i === -1) {
-      queue.push(saved);
-      while (queue.length > MAX_QUEUE) queue.shift();
-      i = queue.length - 1;
+  document.addEventListener('visibilitychange', () => {
+    if (!auth) return;
+    if (document.hidden) {
+      schedulePoll();
+    } else {
+      window.clearTimeout(pollTimer);
+      if (!polling) void pollLive();
     }
-    void goTo(i, false).catch(() => {});
-  } else {
+  });
+  window.addEventListener('focus', () => {
+    if (auth && !document.hidden) nudge(150);
+  });
+
+  window.setInterval(() => {
+    const m = computedMode();
+    if (m === 'live' && live) {
+      const pos = livePosition();
+      if (!dragging) renderTimeline(pos, live.duration);
+      if (live.isPlaying && live.duration > 0 && pos >= live.duration - 400 && !endPinged) {
+        endPinged = true;
+        schedulePoll(900);
+      }
+    } else if (m === 'embed' && duration > 0 && !dragging) {
+      renderTimeline(embedPosition(), duration);
+    }
+  }, 250);
+
+  async function boot(): Promise<void> {
     render();
+    if (!clientId && !auth && !spSetup.open) spSetup.open = true;
+    await handleRedirect();
+    if (auth) {
+      startLive();
+      return;
+    }
+    render();
+    if (savedEmbedUrl) {
+      let i = queue.indexOf(savedEmbedUrl);
+      if (i === -1) {
+        queue.push(savedEmbedUrl);
+        while (queue.length > MAX_QUEUE) queue.shift();
+        i = queue.length - 1;
+      }
+      void goTo(i, false).catch(() => {});
+    }
   }
+
+  void boot();
 }

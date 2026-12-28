@@ -23,19 +23,26 @@ app.innerHTML = `
     </div>
   </nav>
 </header>
-</header>
-<div id="miniPlayer" class="mini-player" hidden role="region" aria-label="Spotify mini player">
+<div id="miniPlayer" class="mini-player" data-mode="connect" role="region" aria-label="Spotify player">
   <div class="mp-now">
     <img id="mpArt" class="mp-art" alt="" hidden />
     <div class="mp-meta">
-      <strong id="mpTitle" class="mp-title"></strong>
-      <span id="mpArtist" class="mp-artist" hidden></span>
+      <strong id="mpTitle" class="mp-title">Spotify</strong>
+      <span id="mpArtist" class="mp-artist">Connect to see what you're listening to</span>
     </div>
+    <span id="mpDevice" class="mp-device" hidden></span>
+    <button id="mpConnect" class="mp-pill" type="button">Connect Spotify</button>
   </div>
-  <div id="mpWave" class="mp-wave" aria-hidden="true"></div>
-  <input id="mpSeek" class="mp-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Playback position" />
-  <div class="mp-controls">
-    <button id="mpShuffle" class="mp-btn" type="button" aria-label="Shuffle" title="Shuffle loaded songs" aria-pressed="false">
+  <p id="mpStatus" class="mp-status" role="status" hidden></p>
+  <div class="mp-body">
+    <div id="mpWave" class="mp-wave" aria-hidden="true"></div>
+    <div class="mp-timeline">
+      <span id="mpCur" class="mp-time" aria-hidden="true">0:00</span>
+      <input id="mpSeek" class="mp-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Playback position" />
+      <span id="mpDur" class="mp-time" aria-hidden="true">0:00</span>
+    </div>
+    <div class="mp-controls">
+      <button id="mpShuffle" class="mp-btn" type="button" aria-label="Shuffle" title="Shuffle" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
       </button>
       <button id="mpPrev" class="mp-btn" type="button" aria-label="Previous or restart" title="Previous / restart">
@@ -48,10 +55,12 @@ app.innerHTML = `
       <button id="mpNext" class="mp-btn" type="button" aria-label="Next" title="Next">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
       </button>
-      <button id="mpRepeat" class="mp-btn" type="button" aria-label="Repeat" title="Repeat" aria-pressed="false">
+      <button id="mpRepeat" class="mp-btn mp-repeat" type="button" aria-label="Repeat" title="Repeat" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
+        <span class="mp-one" aria-hidden="true">1</span>
       </button>
     </div>
+  </div>
 </div>
 <main>
   <div id="home" class="page">
@@ -118,12 +127,36 @@ app.innerHTML = `
       <a class="back" href="#home">← Back</a>
     </div>
     <h2>Spotify</h2>
-    <p><small>Search for different songs on Spotify, or paste a link to play here.</small></p>
+    <p><small>Show what you are listening to on Spotify right here, and control it from MindDesk.</small></p>
+    <div id="spLive" class="sp-live" data-state="off">
+      <div class="sp-live-head">
+        <span class="sp-dot" aria-hidden="true"></span>
+        <div class="sp-live-copy">
+          <strong id="spLiveTitle">Spotify account</strong>
+          <small id="spLiveText">Connect your Spotify account to mirror and control whatever is playing in your Spotify app.</small>
+        </div>
+        <button id="spLiveBtn" type="button">Connect Spotify</button>
+      </div>
+      <details id="spSetup" class="sp-setup">
+        <summary>One-time connection setup</summary>
+        <ol>
+          <li>Open the <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">Spotify Developer Dashboard</a>, log in, press <b>Create app</b> and choose <b>Web API</b>.</li>
+          <li>In the app settings, add this exact <b>Redirect URI</b>: <span class="sp-uri"><code id="spRedirect"></code><button id="spCopyUri" type="button">Copy</button></span></li>
+          <li>Save the app, open it, copy its <b>Client ID</b>, paste it below and press <b>Connect</b>.</li>
+        </ol>
+        <div class="sp-setup-row">
+          <input id="spClientId" placeholder="Spotify Client ID" autocomplete="off" spellcheck="false" />
+          <button id="spConnect" type="button">Connect</button>
+        </div>
+        <small id="spSetupHint">Pause, skip and seek control your active Spotify app (Spotify Premium is required for playback control). Keep MindDesk open in a tab while you listen.</small>
+      </details>
+    </div>
+    <p id="spMsg" class="sp-msg" role="status" hidden></p>
+    <p><small>Search Spotify, or start a playlist, album or track on your Spotify app.</small></p>
     <form id="qf" class="row"><input id="sq" placeholder="Search songs, artists or playlists on Spotify" /><button type="submit">Find songs</button></form>
     <div class="row"><a class="chip" href="https://open.spotify.com/search/lofi%20study" target="_blank" rel="noopener noreferrer">Lo-fi study</a><a class="chip" href="https://open.spotify.com/search/calm" target="_blank" rel="noopener noreferrer">Calm</a><a class="chip" href="https://open.spotify.com/search/focus" target="_blank" rel="noopener noreferrer">Focus</a><a class="chip" href="https://open.spotify.com/search/nature%20sounds" target="_blank" rel="noopener noreferrer">Nature sounds</a></div>
-    <form id="sf" class="row"><input id="su" placeholder="Paste a Spotify playlist, album, or track link" required /><button type="submit">Load player</button></form>
-    <small>Log in to Spotify in this browser to hear full tracks.</small>
-    <small>Paste a song or playlist link, press Load player, and a mini player follows you across every page.</small>
+    <form id="sf" class="row"><input id="su" placeholder="Paste a Spotify playlist, album, or track link" required /><button id="sfBtn" type="submit">Load player</button></form>
+    <small id="sfHint">Paste a song or playlist link, press Load player, and the mini player follows you across every page.</small>
   </section>
 
   <section id="slides" class="page" hidden>
