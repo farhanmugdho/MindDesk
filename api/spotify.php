@@ -13,6 +13,8 @@ declare(strict_types=1);
  *   GET /api/spotify.php?uri=spotify:track:...
  */
 
+ini_set('display_errors', '0');
+
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
 
@@ -42,7 +44,6 @@ function fetchUrl(string $url): ?string
     ]);
     $body = curl_exec($ch);
     $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
     if (!is_string($body) || $status >= 400 || $body === '') {
         return null;
     }

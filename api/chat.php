@@ -13,6 +13,8 @@ declare(strict_types=1);
  *   GEMINI_MODEL     - defaults to gemini-3.8-flash
  */
 
+ini_set('display_errors', '0');
+
 header('Content-Type: application/json; charset=utf-8');
 
 function respond(int $status, array $payload): never
@@ -87,7 +89,6 @@ curl_setopt_array($ch, [
 
 $response = curl_exec($ch);
 $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-curl_close($ch);
 
 $data = is_string($response) ? json_decode($response, true) : null;
 
