@@ -31,7 +31,8 @@ header {
   flex-direction: column;
   justify-content: space-between;
   padding: 20px 5vw;
-  background: linear-gradient(#0006, #0000 45%, var(--bg)), var(--cover) center / cover;
+  background: var(--cover) center / cover;
+  border-bottom: 1px solid var(--line);
   color: #fff;
   text-shadow: 0 1px 8px #000;
 }
