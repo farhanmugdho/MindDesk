@@ -19,7 +19,7 @@ A calm, single-page study workspace built with **TypeScript** (Vite frontend) an
 
 - **Focus Timer** — visual dial timer
 - **To-Do List** — tasks saved in localStorage
-- **Music Player** — Web Audio nature sounds, Spotify and YouTube embeds
+- **Music Player** — Web Audio nature sounds, Spotify embed and a persistent mini player across pages
 - **Classroom Slides** — text extraction from PDF (`pdfjs-dist`), PPTX (`jszip`) and TXT
 - **Notes** — multiple saved notes
 - **AI Assistant** — summarizes and answers questions about uploaded PDFs and slides via `/api/chat` (Google Gemini free tier)

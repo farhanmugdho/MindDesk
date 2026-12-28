@@ -359,3 +359,154 @@ a { color: var(--acc); }
 .nature-card img { display: block; width: 100%; height: 88px; object-fit: cover; border-radius: 10px; }
 .nature-card span { font-size: 13px; line-height: 1.2; }
 .nature-card small { font-size: 10px; line-height: 1.2; }
+
+/* Persistent Spotify mini player */
+.embed-host {
+  grid-column: 1 / -1;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+}
+body:not([data-page='spotify']) .embed-host {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  width: 400px;
+  height: 460px;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.mini-player {
+  --mp-bg: var(--card);
+  --mp-ink: var(--ink);
+  --mp-sub: #ffffff2e;
+  --mp-active: var(--acc);
+  --mp-contrast: #14100c;
+  width: 100%;
+  grid-column: 1 / -1;
+  margin: 16px 0 18px;
+  padding: 16px 22px 14px;
+  background: var(--mp-bg);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  color: var(--mp-ink);
+}
+[data-t='white'] .mini-player {
+  --mp-sub: #d5d9e0;
+  --mp-contrast: #fff;
+}
+#home > .mini-player { margin: 0 0 6px; }
+
+.mp-wave {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  height: 56px;
+  margin-bottom: 6px;
+  color: var(--mp-ink);
+}
+.mp-wave i {
+  display: block;
+  flex: 1 1 0;
+  min-width: 2px;
+  max-width: 12px;
+  height: var(--h, 50%);
+  background: currentColor;
+  border-radius: 999px;
+  transform-origin: center;
+}
+.mini-player.playing .mp-wave i {
+  animation-name: mp-pulse;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+@keyframes mp-pulse {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(.45); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mini-player.playing .mp-wave i { animation: none; }
+}
+
+.mp-seek {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 20px;
+  margin: 6px 0 4px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+.mp-seek::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--mp-ink) 0 var(--fill, 0%),
+    var(--mp-sub) var(--fill, 0%) 100%
+  );
+}
+.mp-seek::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  margin-top: -5.5px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mp-ink);
+}
+.mp-seek::-moz-range-track { height: 4px; border-radius: 999px; background: var(--mp-sub); }
+.mp-seek::-moz-range-progress { height: 4px; border-radius: 999px; background: var(--mp-ink); }
+.mp-seek::-moz-range-thumb { width: 15px; height: 15px; border: 0; border-radius: 50%; background: var(--mp-ink); }
+.mp-seek:focus-visible { outline: 2px solid var(--mp-active); outline-offset: 4px; }
+
+.mp-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 2.4vw, 26px);
+  margin-top: 8px;
+}
+.mp-btn,
+.mp-play {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  transition: color 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
+}
+.mp-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--mp-ink);
+}
+.mp-btn svg { display: block; width: 24px; height: 24px; fill: currentColor; }
+.mp-btn:hover:not(:disabled) { color: var(--mp-active); }
+.mp-btn[aria-pressed='true'] { color: var(--mp-active); }
+.mp-btn:disabled { opacity: 0.28; cursor: default; }
+.mp-play {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: var(--mp-ink);
+  color: var(--mp-contrast);
+}
+.mp-play svg { display: block; width: 28px; height: 28px; fill: currentColor; }
+.mp-play:hover { transform: scale(1.05); }
+.mp-play:active { transform: scale(0.96); }
+.mp-btn:focus-visible,
+.mp-play:focus-visible { outline: 2px solid var(--mp-active); outline-offset: 3px; }
+.mini-player .ic-pause { display: none; }
+.mini-player.playing .ic-play { display: none; }
+.mini-player.playing .ic-pause { display: block; }

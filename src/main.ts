@@ -5,6 +5,7 @@ import { initAI } from './modules/ai';
 import { initMusic } from './modules/music';
 import { initNotes } from './modules/notes';
 import { initSlides } from './modules/slides';
+import { initSpotify } from './modules/spotify';
 import { initTimer } from './modules/timer';
 import { initTodos } from './modules/todo';
 import type { PageId, Theme } from './types';
@@ -23,6 +24,28 @@ app.innerHTML = `
   </nav>
 </header>
 <main>
+  <div id="miniPlayer" class="mini-player" hidden role="region" aria-label="Spotify mini player">
+    <div id="mpWave" class="mp-wave" aria-hidden="true"></div>
+    <input id="mpSeek" class="mp-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Playback position" />
+    <div class="mp-controls">
+      <button id="mpShuffle" class="mp-btn" type="button" aria-label="Shuffle" title="Shuffle loaded songs" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
+      </button>
+      <button id="mpPrev" class="mp-btn" type="button" aria-label="Previous or restart" title="Previous / restart">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+      </button>
+      <button id="mpPlay" class="mp-play" type="button" aria-label="Play" title="Play">
+        <svg class="ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+        <svg class="ic-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+      </button>
+      <button id="mpNext" class="mp-btn" type="button" aria-label="Next" title="Next">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+      </button>
+      <button id="mpRepeat" class="mp-btn" type="button" aria-label="Repeat" title="Repeat" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
+      </button>
+    </div>
+  </div>
   <div id="home" class="page">
     <a class="tile" href="#timer"><img alt="" src="/tiles/timer.jpg" /><b>Focus Timer</b><small>Stay focused and get more done.</small></a>
     <a class="tile" href="#todo"><img alt="" src="/tiles/todo.jpg" /><b>To-Do List</b><small>Plan your day with ease.</small></a>
@@ -64,7 +87,7 @@ app.innerHTML = `
     <h2>Music</h2>
     <div class="tool-grid">
       <a class="tool-card" href="#nature"><i style="background:#2f6b4f">🌿</i><span>Natural Sounds</span><small>Calming nature tunes</small></a>
-      <a class="tool-card" href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer"><i style="background:#1db954">♫</i><span>Spotify</span><small>Your playlists & songs</small></a>
+      <a class="tool-card" href="#spotify"><i style="background:#1db954">♫</i><span>Spotify</span><small>Your playlists & songs</small></a>
     </div>
   </section>
 
@@ -92,7 +115,7 @@ app.innerHTML = `
     <div class="row"><a class="chip" href="https://open.spotify.com/search/lofi%20study" target="_blank" rel="noopener noreferrer">Lo-fi study</a><a class="chip" href="https://open.spotify.com/search/calm" target="_blank" rel="noopener noreferrer">Calm</a><a class="chip" href="https://open.spotify.com/search/focus" target="_blank" rel="noopener noreferrer">Focus</a><a class="chip" href="https://open.spotify.com/search/nature%20sounds" target="_blank" rel="noopener noreferrer">Nature sounds</a></div>
     <form id="sf" class="row"><input id="su" placeholder="Paste a Spotify playlist, album, or track link" required /><button type="submit">Load player</button></form>
     <small>Log in to Spotify in this browser to hear full tracks.</small>
-    <div id="player"></div>
+    <small>Paste a song or playlist link, press Load player, and a mini player follows you across every page.</small>
   </section>
 
   <section id="slides" class="page" hidden>
@@ -123,6 +146,7 @@ app.innerHTML = `
       <form id="cf" class="row"><input id="ci" placeholder="Ask about your topic" required /><button type="submit">Ask</button></form>
     </div>
   </section>
+  <div id="embedHost" class="embed-host"><div id="player"></div></div>
 </main>`;
 
 const DAY_COVER = "url('/cover-day.jpg')";
@@ -151,6 +175,14 @@ const route = (): void => {
   document.querySelectorAll<HTMLElement>('.page').forEach((x) => {
     x.hidden = x.id !== id;
   });
+  document.body.dataset.page = id;
+  const mini = document.getElementById('miniPlayer');
+  const page = document.getElementById(id);
+  if (mini && page) {
+    const back = page.querySelector<HTMLElement>(':scope > .back-row, :scope > a.back');
+    if (back) back.after(mini);
+    else page.prepend(mini);
+  }
   window.scrollTo(0, 0);
 };
 window.onhashchange = route;
@@ -160,5 +192,6 @@ initTimer();
 initTodos();
 initNotes();
 initMusic();
+initSpotify();
 initSlides();
 initAI();

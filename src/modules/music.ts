@@ -28,17 +28,6 @@ const NATURE_TRACKS: NatureTrack[] = [
   { id: 'Bj3SdZCfbk4', theme: 'Rainforest Bird Songs', subtitle: 'Piano & waterfall' },
 ];
 
-function embedSpotify(url: string): boolean {
-  const m = url.match(/spotify\.com\/(?:intl-\w+\/)?(playlist|album|track)\/(\w+)/);
-  if (!m) return false;
-  const f = document.createElement('iframe');
-  f.src = `https://open.spotify.com/embed/${m[1]}/${m[2]}`;
-  f.allow = 'autoplay; encrypted-media';
-  byId('player').replaceChildren(f);
-  save('spotify', url);
-  return true;
-}
-
 export function initMusic(): void {
   const grid = byId<HTMLDivElement>('natureGrid');
   const frame = byId<HTMLIFrameElement>('naturePlayer');
@@ -81,20 +70,4 @@ export function initMusic(): void {
 
   const saved = load<string>('natureTrack', '');
   playTrack(NATURE_TRACKS.some((t) => t.id === saved) ? saved : NATURE_TRACKS[0].id);
-
-  embedSpotify(load<string>('spotify', ''));
-
-  byId<HTMLFormElement>('sf').onsubmit = (e) => {
-    e.preventDefault();
-    if (!embedSpotify(byId<HTMLInputElement>('su').value)) {
-      alert('Paste a Spotify playlist, album or track link.');
-    }
-  };
-
-  byId<HTMLFormElement>('qf').onsubmit = (e) => {
-    e.preventDefault();
-    const q = byId<HTMLInputElement>('sq').value.trim();
-    if (!q) return;
-    window.open(`https://open.spotify.com/search/${encodeURIComponent(q)}`, '_blank', 'noopener,noreferrer');
-  };
 }
