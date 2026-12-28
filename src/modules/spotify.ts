@@ -59,6 +59,75 @@ function normalizeSpotifyUrl(input: string): string | null {
   return `https://open.spotify.com/${m[1].toLowerCase()}/${m[2]}`;
 }
 
+interface TrackMeta {
+  title: string;
+  artist: string;
+  art: string;
+}
+
+const metaCache = new Map<string, TrackMeta>();
+
+async function fetchMetaFromApi(url: string): Promise<TrackMeta | null> {
+  try {
+    const r = await fetch(`/api/spotify.php?url=${encodeURIComponent(url)}`);
+    if (!r.ok) return null;
+    const d = (await r.json()) as { title?: unknown; artist?: unknown; art?: unknown };
+    if (typeof d.title !== 'string' || !d.title.trim()) return null;
+    return {
+      title: d.title.trim(),
+      artist: typeof d.artist === 'string' ? d.artist.trim() : '',
+      art: typeof d.art === 'string' ? d.art.trim() : '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchMetaFromOembed(url: string): Promise<TrackMeta | null> {
+  try {
+    const r = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(url)}`);
+    if (!r.ok) return null;
+    const d = (await r.json()) as { title?: unknown; thumbnail_url?: unknown };
+    if (typeof d.title !== 'string' || !d.title.trim()) return null;
+    return {
+      title: d.title.trim(),
+      artist: '',
+      art: typeof d.thumbnail_url === 'string' ? d.thumbnail_url.trim() : '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchMeta(url: string): Promise<TrackMeta | null> {
+  const cached = metaCache.get(url);
+  if (cached) return cached;
+  const meta = (await fetchMetaFromApi(url)) ?? (await fetchMetaFromOembed(url));
+  if (meta) metaCache.set(url, meta);
+  return meta;
+}
+
+function kindOf(url: string): string {
+  return url.match(/\/(track|album|playlist|artist|episode|show)\//)?.[1] ?? '';
+}
+
+function kindLabel(url: string): string {
+  switch (kindOf(url)) {
+    case 'playlist':
+      return 'Playlist';
+    case 'album':
+      return 'Album';
+    case 'artist':
+      return 'Artist';
+    case 'show':
+      return 'Podcast';
+    case 'episode':
+      return 'Episode';
+    default:
+      return '';
+  }
+}
+
 let apiPromise: Promise<IFrameAPI> | null = null;
 
 function loadIframeApi(): Promise<IFrameAPI> {
@@ -86,6 +155,9 @@ export function initSpotify(): void {
   const nextBtn = byId<HTMLButtonElement>('mpNext');
   const shuffleBtn = byId<HTMLButtonElement>('mpShuffle');
   const repeatBtn = byId<HTMLButtonElement>('mpRepeat');
+  const nowTitle = byId('mpTitle');
+  const nowArtist = byId('mpArtist');
+  const nowArt = byId<HTMLImageElement>('mpArt');
 
   wave.replaceChildren(
     ...WAVE.map((h, i) => {
@@ -120,10 +192,54 @@ export function initSpotify(): void {
   let dragging = false;
   let shuffle = load<boolean>('spotifyShuffle', false) === true;
   let repeat = load<boolean>('spotifyRepeat', false) === true;
+  let nowKey = '';
+  let nowSeq = 0;
 
   const isCollection = (): boolean => {
-    const kind = currentUrl.match(/\/(track|album|playlist|artist|episode|show)\//)?.[1] ?? '';
+    const kind = kindOf(currentUrl);
     return kind !== 'track' && kind !== 'episode';
+  };
+
+  const setNow = (title: string, artist: string, art: string): void => {
+    nowTitle.textContent = title;
+    nowArtist.textContent = artist;
+    nowArtist.hidden = !artist;
+    if (art) {
+      nowArt.src = art;
+      nowArt.alt = title ? `${title} cover` : '';
+      nowArt.hidden = false;
+    } else {
+      nowArt.hidden = true;
+      nowArt.removeAttribute('src');
+      nowArt.alt = '';
+    }
+  };
+
+  const showNow = async (
+    key: string,
+    url: string | null,
+    fallback?: { title: string; artist?: string },
+  ): Promise<void> => {
+    if (key === nowKey) return;
+    nowKey = key;
+    const seq = ++nowSeq;
+    const cached = url ? metaCache.get(url) : undefined;
+    if (cached) {
+      setNow(cached.title, cached.artist || (url ? kindLabel(url) : ''), cached.art);
+      return;
+    }
+    if (fallback) setNow(fallback.title, fallback.artist ?? '', '');
+    if (!url) return;
+    const meta = await fetchMeta(url);
+    if (seq !== nowSeq || !meta) return;
+    setNow(meta.title, meta.artist || kindLabel(url), meta.art);
+  };
+
+  const showPlayingUri = (uri: unknown): void => {
+    if (typeof uri !== 'string') return;
+    const m = uri.match(/^spotify:(track|episode):([A-Za-z0-9]+)$/);
+    if (!m) return;
+    void showNow(`uri:${uri}`, `https://open.spotify.com/${m[1]}/${m[2]}`);
   };
 
   const fmt = (ms: number): string => {
@@ -168,12 +284,16 @@ export function initSpotify(): void {
   };
 
   const bind = (ctrl: EmbedController): void => {
+    ctrl.addListener('playback_started', (e) => {
+      showPlayingUri(e.data?.playingURI);
+    });
     ctrl.addListener('playback_update', (e) => {
       const d = e.data ?? {};
       const wasPaused = paused;
       if (typeof d.duration === 'number') duration = d.duration;
       if (typeof d.position === 'number') position = d.position;
       if (typeof d.isPaused === 'boolean') paused = d.isPaused;
+      showPlayingUri(d.playingURI);
       const atEnd = duration > 0 && position >= duration - 700;
       if (!paused || !atEnd) endHandled = false;
       if (repeat && !wasPaused && paused && atEnd && !endHandled) {
@@ -225,6 +345,7 @@ export function initSpotify(): void {
     dragging = false;
     bar.hidden = false;
     render();
+    void showNow(`url:${currentUrl}`, currentUrl, { title: 'Spotify', artist: kindLabel(currentUrl) });
     try {
       const ctrl = await ensureController(currentUrl);
       if (controllerUrl !== currentUrl) {

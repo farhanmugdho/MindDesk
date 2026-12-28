@@ -23,12 +23,19 @@ app.innerHTML = `
     </div>
   </nav>
 </header>
-<main>
-  <div id="miniPlayer" class="mini-player" hidden role="region" aria-label="Spotify mini player">
-    <div id="mpWave" class="mp-wave" aria-hidden="true"></div>
-    <input id="mpSeek" class="mp-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Playback position" />
-    <div class="mp-controls">
-      <button id="mpShuffle" class="mp-btn" type="button" aria-label="Shuffle" title="Shuffle loaded songs" aria-pressed="false">
+</header>
+<div id="miniPlayer" class="mini-player" hidden role="region" aria-label="Spotify mini player">
+  <div class="mp-now">
+    <img id="mpArt" class="mp-art" alt="" hidden />
+    <div class="mp-meta">
+      <strong id="mpTitle" class="mp-title"></strong>
+      <span id="mpArtist" class="mp-artist" hidden></span>
+    </div>
+  </div>
+  <div id="mpWave" class="mp-wave" aria-hidden="true"></div>
+  <input id="mpSeek" class="mp-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Playback position" />
+  <div class="mp-controls">
+    <button id="mpShuffle" class="mp-btn" type="button" aria-label="Shuffle" title="Shuffle loaded songs" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
       </button>
       <button id="mpPrev" class="mp-btn" type="button" aria-label="Previous or restart" title="Previous / restart">
@@ -45,7 +52,8 @@ app.innerHTML = `
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
       </button>
     </div>
-  </div>
+</div>
+<main>
   <div id="home" class="page">
     <a class="tile" href="#timer"><img alt="" src="/tiles/timer.jpg" /><b>Focus Timer</b><small>Stay focused and get more done.</small></a>
     <a class="tile" href="#todo"><img alt="" src="/tiles/todo.jpg" /><b>To-Do List</b><small>Plan your day with ease.</small></a>
@@ -176,13 +184,6 @@ const route = (): void => {
     x.hidden = x.id !== id;
   });
   document.body.dataset.page = id;
-  const mini = document.getElementById('miniPlayer');
-  const page = document.getElementById(id);
-  if (mini && page) {
-    const back = page.querySelector<HTMLElement>(':scope > .back-row, :scope > a.back');
-    if (back) back.after(mini);
-    else page.prepend(mini);
-  }
   window.scrollTo(0, 0);
 };
 window.onhashchange = route;

@@ -383,10 +383,9 @@ body:not([data-page='spotify']) .embed-host {
   --mp-sub: #ffffff2e;
   --mp-active: var(--acc);
   --mp-contrast: #14100c;
-  width: 100%;
-  grid-column: 1 / -1;
-  margin: 16px 0 18px;
-  padding: 16px 22px 14px;
+  width: min(1120px, 90vw);
+  margin: 18px auto 0;
+  padding: 14px 22px 12px;
   background: var(--mp-bg);
   border: 1px solid var(--line);
   border-radius: 18px;
@@ -396,15 +395,54 @@ body:not([data-page='spotify']) .embed-host {
   --mp-sub: #d5d9e0;
   --mp-contrast: #fff;
 }
-#home > .mini-player { margin: 0 0 6px; }
+
+.mp-now {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin-bottom: 8px;
+}
+.mp-art {
+  display: block;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  object-fit: cover;
+  border-radius: 9px;
+  background: var(--mp-sub);
+}
+.mp-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.mp-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--mp-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mp-artist {
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: var(--mute);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 .mp-wave {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 2px;
-  height: 56px;
-  margin-bottom: 6px;
+  height: 44px;
+  margin-bottom: 4px;
   color: var(--mp-ink);
 }
 .mp-wave i {
@@ -436,8 +474,8 @@ body:not([data-page='spotify']) .embed-host {
   appearance: none;
   display: block;
   width: 100%;
-  height: 20px;
-  margin: 6px 0 4px;
+  height: 18px;
+  margin: 4px 0 2px;
   padding: 0;
   background: transparent;
   border: 0;
@@ -473,7 +511,7 @@ body:not([data-page='spotify']) .embed-host {
   align-items: center;
   justify-content: center;
   gap: clamp(12px, 2.4vw, 26px);
-  margin-top: 8px;
+  margin-top: 4px;
 }
 .mp-btn,
 .mp-play {
@@ -485,24 +523,24 @@ body:not([data-page='spotify']) .embed-host {
   transition: color 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
 }
 .mp-btn {
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   background: transparent;
   color: var(--mp-ink);
 }
-.mp-btn svg { display: block; width: 24px; height: 24px; fill: currentColor; }
+.mp-btn svg { display: block; width: 22px; height: 22px; fill: currentColor; }
 .mp-btn:hover:not(:disabled) { color: var(--mp-active); }
 .mp-btn[aria-pressed='true'] { color: var(--mp-active); }
 .mp-btn:disabled { opacity: 0.28; cursor: default; }
 .mp-play {
-  width: 58px;
-  height: 58px;
+  width: 50px;
+  height: 50px;
   border-radius: 50%;
   background: var(--mp-ink);
   color: var(--mp-contrast);
 }
-.mp-play svg { display: block; width: 28px; height: 28px; fill: currentColor; }
+.mp-play svg { display: block; width: 26px; height: 26px; fill: currentColor; }
 .mp-play:hover { transform: scale(1.05); }
 .mp-play:active { transform: scale(0.96); }
 .mp-btn:focus-visible,
