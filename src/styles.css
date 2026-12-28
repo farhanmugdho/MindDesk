@@ -228,18 +228,6 @@ a { color: var(--acc); }
 
 .tile:hover { transform: translateY(-3px); }
 
-.tile em {
-  position: absolute;
-  right: 14px;
-  top: 14px;
-  z-index: 1;
-  font: 600 12px system-ui;
-  background: #5b9cff26;
-  color: #8dbaff;
-  padding: 4px 12px;
-  border-radius: 20px;
-}
-
 .tile img {
   width: 72%;
   height: 150px;
@@ -265,8 +253,7 @@ a { color: var(--acc); }
 }
 
 [data-t='paper'] .tile,
-[data-t='paper'] .tile small,
-[data-t='paper'] .tile em { color: #1d4fbf; }
+[data-t='paper'] .tile small { color: #1d4fbf; }
 [data-t='paper'] .tile img { filter: none; mix-blend-mode: multiply; }
 
 #timer {

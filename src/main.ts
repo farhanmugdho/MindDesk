@@ -26,12 +26,12 @@ app.innerHTML = `
 </header>
 <main>
   <div id="home" class="page">
-    <a class="tile" href="#timer"><em>Productivity</em><img alt="" src="/tiles/timer.jpg" /><b>Focus Timer</b><small>Stay focused and get more done.</small></a>
-    <a class="tile" href="#todo"><em>Organize</em><img alt="" src="/tiles/todo.jpg" /><b>To-Do List</b><small>Plan your day with ease.</small></a>
-    <a class="tile" href="#music"><em>Entertainment</em><img alt="" src="/tiles/music.jpg" /><b>Music Player</b><small>Listen to your favorite music.</small></a>
-    <a class="tile" href="#slides"><em>Study</em><img alt="" src="/tiles/slides.jpg" /><b>Classroom Slides</b><small>Access your lecture slides.</small></a>
-    <a class="tile" href="#note"><em>Notes</em><img alt="" src="/tiles/note.jpg" /><b>Notes</b><small>Capture your thoughts.</small></a>
-    <a class="tile" href="#ai"><em>AI Assistant</em><img alt="" src="/tiles/ai.jpg" /><b>AI Assistant</b><small>Get help, anytime.</small></a>
+    <a class="tile" href="#timer"><img alt="" src="/tiles/timer.jpg" /><b>Focus Timer</b><small>Stay focused and get more done.</small></a>
+    <a class="tile" href="#todo"><img alt="" src="/tiles/todo.jpg" /><b>To-Do List</b><small>Plan your day with ease.</small></a>
+    <a class="tile" href="#music"><img alt="" src="/tiles/music.jpg" /><b>Music Player</b><small>Listen to your favorite music.</small></a>
+    <a class="tile" href="#slides"><img alt="" src="/tiles/slides.jpg" /><b>Classroom Slides</b><small>Access your lecture slides.</small></a>
+    <a class="tile" href="#note"><img alt="" src="/tiles/note.jpg" /><b>Notes</b><small>Capture your thoughts.</small></a>
+    <a class="tile" href="#ai"><img alt="" src="/tiles/ai.jpg" /><b>AI Assistant</b><small>Get help, anytime.</small></a>
   </div>
 
   <section id="timer" class="page" hidden>
