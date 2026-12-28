@@ -1,4 +1,4 @@
-export type Theme = 'night' | 'rain' | 'forest' | 'paper';
+export type Theme = 'dark' | 'white';
 export type PageId = 'home' | 'timer' | 'todo' | 'music' | 'nature' | 'spotify' | 'slides' | 'note' | 'ai';
 export type SoundKind = 'birds' | 'rain' | 'stream' | 'fire';
 

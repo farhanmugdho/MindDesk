@@ -16,10 +16,8 @@ app.innerHTML = `
     <b>MindDesk</b>
     <div class="row" style="margin:0">
       <select id="theme" aria-label="Theme">
-        <option value="night">Night Desk</option>
-        <option value="rain">Rainy Blue</option>
-        <option value="forest">Forest</option>
-        <option value="paper">Paper (light)</option>
+        <option value="dark">Dark</option>
+        <option value="white">White</option>
       </select>
     </div>
   </nav>
@@ -143,7 +141,8 @@ const setTheme = (t: Theme): void => {
   themeSelect.value = t;
   save('theme', t);
 };
-setTheme(load<Theme>('theme', 'night'));
+const savedTheme = load<string>('theme', 'dark');
+setTheme(savedTheme === 'paper' || savedTheme === 'white' ? 'white' : 'dark');
 themeSelect.onchange = () => setTheme(themeSelect.value as Theme);
 
 const route = (): void => {

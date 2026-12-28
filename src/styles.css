@@ -7,25 +7,7 @@
   --line: #f2b35b30;
 }
 
-[data-t='rain'] {
-  --bg: #0b121b;
-  --card: #111c29d9;
-  --ink: #e2edf7;
-  --mute: #8ea6bf;
-  --acc: #72c2f0;
-  --line: #72c2f030;
-}
-
-[data-t='forest'] {
-  --bg: #0c140e;
-  --card: #142018e0;
-  --ink: #e6f0df;
-  --mute: #98ae92;
-  --acc: #a9d46f;
-  --line: #a9d46f30;
-}
-
-[data-t='paper'] {
+[data-t='white'] {
   --bg: #eef0f3;
   --card: #fffffff0;
   --ink: #182235;
@@ -252,9 +234,9 @@ a { color: var(--acc); }
   line-height: 31px;
 }
 
-[data-t='paper'] .tile,
-[data-t='paper'] .tile small { color: #1d4fbf; }
-[data-t='paper'] .tile img { filter: none; mix-blend-mode: multiply; }
+[data-t='white'] .tile,
+[data-t='white'] .tile small { color: #1d4fbf; }
+[data-t='white'] .tile img { filter: none; mix-blend-mode: multiply; }
 
 #timer {
   text-align: center;

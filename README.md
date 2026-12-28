@@ -23,7 +23,7 @@ A calm, single-page study workspace built with **TypeScript** (Vite frontend) an
 - **Classroom Slides** — text extraction from PDF (`pdfjs-dist`), PPTX (`jszip`) and TXT
 - **Notes** — multiple saved notes
 - **AI Assistant** — asks questions about uploaded slides via `/api/chat`
-- **Themes & Cover** — Night Desk, Rainy Blue, Forest, Paper, plus automatic day/night cover based on local time
+- **Themes & Cover** — Dark and White themes, plus automatic day/night cover based on local time
 
 ## Development
 
