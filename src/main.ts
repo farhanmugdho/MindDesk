@@ -41,7 +41,7 @@ app.innerHTML = `
     <h2>Focus Timer</h2>
     <button id="dial" aria-label="Start or pause timer"><b></b></button>
     <div id="time">00:00:00.00</div>
-    <p id="state">Tap the clock to start</p>
+    <p id="state">Focusing. Tap to pause</p>
     <div class="row" style="justify-content:center;margin-top:10px">
       <button id="stop" type="button">Stop</button>
       <button id="reset" type="button">Reset</button>

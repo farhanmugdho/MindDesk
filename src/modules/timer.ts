@@ -50,16 +50,18 @@ export function initTimer(): void {
     state.textContent = 'Tap the clock to start';
   };
 
-  dial.onclick = (): void => {
-    if (tick) return pause();
+  const start = (): void => {
     if (stopped) reset();
     from = Date.now();
     tick = window.setInterval(show, 31);
     state.textContent = 'Focusing. Tap to pause';
+    show();
   };
+
+  dial.onclick = (): void => (tick ? pause() : start());
 
   byId<HTMLButtonElement>('stop').onclick = stop;
   byId<HTMLButtonElement>('reset').onclick = reset;
 
-  show();
+  start();
 }
