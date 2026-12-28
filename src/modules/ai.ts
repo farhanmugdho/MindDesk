@@ -49,7 +49,7 @@ export function initAI(): void {
       return answer;
     } catch {
       hist.pop();
-      return 'The assistant is not reachable. Set ANTHROPIC_API_KEY in Vercel.';
+      return 'The assistant is not reachable. Set GEMINI_API_KEY in Vercel.';
     }
   };
 
@@ -77,23 +77,19 @@ export function initAI(): void {
     const files = Array.from(fileInput.files ?? []).filter(
       (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'),
     );
-    const added: string[] = [];
     for (const f of files) {
       try {
         const text = (await extractText(f)).trim();
         if (!text) throw new Error('No text');
         docs.push({ name: f.name, text: text.slice(0, 100000) });
-        added.push(f.name);
       } catch {
         alert('Could not read text from ' + f.name);
       }
     }
     fileInput.value = '';
     drawFiles();
-    if (added.length) {
-      const q = `Please review ${added.join(', ')} and summarize the key points.`;
-      say('You: ' + q);
-      say(await askAI(q));
+    if (docs.length) {
+      say('PDF ready. Ask me what you want to summarize or explain.');
     }
   };
 

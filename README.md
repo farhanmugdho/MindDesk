@@ -22,7 +22,7 @@ A calm, single-page study workspace built with **TypeScript** (Vite frontend) an
 - **Music Player** — Web Audio nature sounds, Spotify and YouTube embeds
 - **Classroom Slides** — text extraction from PDF (`pdfjs-dist`), PPTX (`jszip`) and TXT
 - **Notes** — multiple saved notes
-- **AI Assistant** — asks questions about uploaded slides via `/api/chat`
+- **AI Assistant** — summarizes and answers questions about uploaded PDFs and slides via `/api/chat` (Google Gemini free tier)
 - **Themes & Cover** — Dark and White themes, plus automatic day/night cover based on local time
 
 ## Development
@@ -41,8 +41,8 @@ Git push to `main` auto-deploys the Vercel project `mugdho2/minddesk`.
 
 Set these in the Vercel project settings (or `.env.local` with `vercel dev`):
 
-- `ANTHROPIC_API_KEY` — Anthropic API key used by `api/chat.php`
-- `ANTHROPIC_MODEL` — optional, defaults to `claude-haiku-4-5`
+- `GEMINI_API_KEY` — free Google Gemini API key from https://aistudio.google.com/apikey, used by `api/chat.php`
+- `GEMINI_MODEL` — optional, defaults to `gemini-3.8-flash`
 
 The rest of MindDesk works without these variables.
 
