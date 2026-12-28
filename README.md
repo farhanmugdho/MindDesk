@@ -11,7 +11,7 @@ A calm, single-page study workspace built with **TypeScript** (Vite frontend) an
 | UI & logic | TypeScript (strict) | `src/` |
 | Styles | CSS | `src/styles.css` |
 | Entry shell | Vite `index.html` | `index.html` |
-| Cover asset | JPEG | `public/cover.jpg` |
+| Cover assets | JPEG | `public/cover-day.jpg`, `public/cover.jpg` |
 | AI endpoint | PHP 8.x (`vercel-php@0.9.0`) | `api/chat.php` |
 | Deployment | Vercel (`vercel.json`) | `vercel.json` |
 
@@ -23,7 +23,7 @@ A calm, single-page study workspace built with **TypeScript** (Vite frontend) an
 - **Classroom Slides** — text extraction from PDF (`pdfjs-dist`), PPTX (`jszip`) and TXT
 - **Notes** — multiple saved notes
 - **AI Assistant** — asks questions about uploaded slides via `/api/chat`
-- **Themes & Cover** — Night Desk, Rainy Blue, Forest, Paper, plus custom cover upload
+- **Themes & Cover** — Night Desk, Rainy Blue, Forest, Paper, plus automatic day/night cover based on local time
 
 ## Development
 

@@ -21,8 +21,6 @@ app.innerHTML = `
         <option value="forest">Forest</option>
         <option value="paper">Paper (light)</option>
       </select>
-      <button id="change-cover" type="button">Change cover</button>
-      <input id="file" type="file" accept="image/*" hidden />
     </div>
   </nav>
 </header>
@@ -129,11 +127,15 @@ app.innerHTML = `
   </section>
 </main>`;
 
-const COVER = "url('/cover.jpg')";
-const setCover = (url?: string): void => {
-  byId('hero').style.setProperty('--cover', url ? `url(${url})` : COVER);
+const DAY_COVER = "url('/cover-day.jpg')";
+const NIGHT_COVER = "url('/cover.jpg')";
+const hero = byId('hero');
+const applyCover = (): void => {
+  const hour = new Date().getHours();
+  hero.style.setProperty('--cover', hour >= 6 && hour < 18 ? DAY_COVER : NIGHT_COVER);
 };
-setCover(load<string | null>('cover', null) ?? undefined);
+applyCover();
+window.setInterval(applyCover, 60_000);
 
 const themeSelect = byId<HTMLSelectElement>('theme');
 const setTheme = (t: Theme): void => {
@@ -143,21 +145,6 @@ const setTheme = (t: Theme): void => {
 };
 setTheme(load<Theme>('theme', 'night'));
 themeSelect.onchange = () => setTheme(themeSelect.value as Theme);
-
-const fileInput = byId<HTMLInputElement>('file');
-byId<HTMLButtonElement>('change-cover').onclick = () => fileInput.click();
-fileInput.onchange = () => {
-  const f = fileInput.files?.[0];
-  if (!f) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    if (typeof reader.result === 'string') {
-      setCover(reader.result);
-      save('cover', reader.result);
-    }
-  };
-  reader.readAsDataURL(f);
-};
 
 const route = (): void => {
   const raw = location.hash.slice(1) || 'home';
