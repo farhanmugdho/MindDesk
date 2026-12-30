@@ -70,6 +70,7 @@ interface YTNamespace {
         onReady?: () => void;
         onStateChange?: (e: YTStateEvent) => void;
         onError?: (e: YTStateEvent) => void;
+        onAutoplayBlocked?: () => void;
       };
     },
   ) => YTPlayer;
@@ -93,13 +94,56 @@ const MAX_QUEUE = 30;
 const TRACK_STORE_KEY = 'musicTracks';
 const TRACK_INDEX_KEY = 'musicIndex';
 const MUSIC_KIND_KEY = 'musicKind';
+const STARTER_STORE_KEY = 'starterTracks';
+const STARTER_MAX_AGE = 12 * 3600 * 1000;
 const STARTER_QUERY = 'chill lofi songs';
 // YouTube reports multi-day pseudo-durations for live streams (e.g. 3203:14:33).
 const LIVE_MS = 48 * 3600 * 1000;
 const LIVE_TITLE_RE = /\bradio\b|24\/7|livestream|live\s+stream/i;
+// Always-available starter mix so the very first Play tap can start music
+// synchronously, without waiting for a network request.
+const FALLBACK_STARTER_TRACKS: YtTrack[] = [
+  {
+    id: 'vuE9mhrPdos',
+    title: 'Softwood Soul - Vintage Lofi Grooves to Ease Your Day',
+    channel: 'Velvet Vibes',
+    duration: '',
+    thumb: 'https://i.ytimg.com/vi/vuE9mhrPdos/mqdefault.jpg',
+  },
+  {
+    id: 'BYTxPFj44uo',
+    title: 'Why the rush? - lo-fi beats for work/study / cat jazz',
+    channel: 'chill chill journal',
+    duration: '',
+    thumb: 'https://i.ytimg.com/vi/BYTxPFj44uo/mqdefault.jpg',
+  },
+  {
+    id: '1N8hOpMqvYs',
+    title: 'Lofi Rain Chill Beats for Sleep, Study & Relax (1 Hour)',
+    channel: 'Zyra Music',
+    duration: '',
+    thumb: 'https://i.ytimg.com/vi/1N8hOpMqvYs/mqdefault.jpg',
+  },
+];
 
 function isLiveDuration(ms: number): boolean {
   return ms >= LIVE_MS;
+}
+
+function loadStarterCache(): { tracks: YtTrack[]; fresh: boolean } {
+  const stored = load<unknown>(STARTER_STORE_KEY, null);
+  if (stored && typeof stored === 'object') {
+    const o = stored as { at?: unknown; tracks?: unknown };
+    if (typeof o.at === 'number' && Date.now() - o.at < STARTER_MAX_AGE && Array.isArray(o.tracks)) {
+      const tracks: YtTrack[] = [];
+      for (const raw of o.tracks) {
+        const track = normalizeTrack(raw);
+        if (track && !LIVE_TITLE_RE.test(track.title) && !tracks.some((t) => t.id === track.id)) tracks.push(track);
+      }
+      if (tracks.length > 0) return { tracks: tracks.slice(0, MAX_QUEUE), fresh: true };
+    }
+  }
+  return { tracks: FALLBACK_STARTER_TRACKS.map((t) => ({ ...t })), fresh: false };
 }
 
 function normalizeTrack(raw: unknown): YtTrack | null {
@@ -487,7 +531,12 @@ export function initSpotify(): void {
   let creating: Promise<EmbedController> | null = null;
   let ytPlayer: YTPlayer | null = null;
   let ytCreating: Promise<YTPlayer> | null = null;
+  let ytCuedId = '';
+  let ytErrorGuard = '';
+  let ytWantPlay = false;
+  let ytStartingAt = 0;
   let ytEndHandled = false;
+  const ytFailed = new Set<string>();
   let duration = 0;
   let position = 0;
   let embedPosAt = performance.now();
@@ -503,6 +552,10 @@ export function initSpotify(): void {
   let searchSeq = 0;
   let starterLoading = false;
   let starterToken = 0;
+  const initialStarter = loadStarterCache();
+  let starterTracks: YtTrack[] = initialStarter.tracks;
+  const starterCacheFresh = initialStarter.fresh;
+  let starterPrefetching = false;
 
   const TOKEN_RE = /\/me\/player(?:\/|$)/;
 
@@ -629,6 +682,8 @@ export function initSpotify(): void {
       embedPosAt = performance.now();
       paused = true;
     }
+    ytWantPlay = false;
+    ytStartingAt = 0;
     if (controller) controller.pause();
     if (ytPlayer) ytPlayer.pauseVideo();
   }
@@ -1058,6 +1113,7 @@ export function initSpotify(): void {
     save('spotifyAuth', null);
     spSetupHint.textContent = SETUP_HINT;
     restoreEmbedIfAny();
+    warmIdleYoutube();
     setStatus('Spotify disconnected.', false, 4000);
   }
 
@@ -1066,6 +1122,7 @@ export function initSpotify(): void {
     auth = null;
     save('spotifyAuth', null);
     restoreEmbedIfAny();
+    warmIdleYoutube();
     setStatus('Spotify session expired. Press Connect Spotify to reconnect.', true);
   }
 
@@ -1403,6 +1460,60 @@ export function initSpotify(): void {
     else render();
   }
 
+  async function prefetchStarter(): Promise<void> {
+    if (auth || starterPrefetching) return;
+    starterPrefetching = true;
+    try {
+      const fetched = await fetchMusic(STARTER_QUERY);
+      if (auth) return;
+      // Prefer regular songs over live radio streams for the one-click starter mix.
+      const songs = fetched.filter((t) => !LIVE_TITLE_RE.test(t.title));
+      const results = (songs.length > 0 ? songs : fetched).slice(0, MAX_QUEUE);
+      if (results.length === 0) return;
+      starterTracks = results;
+      save(STARTER_STORE_KEY, { at: Date.now(), tracks: results });
+      // Still idle on a warmed player: pre-cue the fresh first track so the next
+      // Play tap can start it with a direct playVideo() call inside the gesture.
+      if (!auth && !embedLoaded && currentItem() === null && paused && ytPlayer && !ytWantPlay) {
+        const first = results.find((t) => !ytFailed.has(t.id));
+        if (first && first.id !== ytCuedId) {
+          try {
+            cueYoutube(ytPlayer, first.id);
+            if (computedMode() === 'embed') render();
+          } catch {
+            // ignore cue failures; the fallback mix is still playable
+          }
+        }
+      }
+    } catch {
+      // Keep the cached/fallback starter mix.
+    } finally {
+      starterPrefetching = false;
+    }
+  }
+
+  /** Start the prefetched starter mix synchronously from the Play click gesture. */
+  function startStarterNow(): boolean {
+    const base = starterTracks.length > 0 ? starterTracks : FALLBACK_STARTER_TRACKS;
+    if (base.length === 0) return false;
+    let startAt = base.findIndex((t) => !ytFailed.has(t.id));
+    if (startAt < 0) {
+      ytFailed.clear();
+      startAt = 0;
+    }
+    cancelStarter();
+    clearSticky();
+    queue.length = 0;
+    for (const t of base) queue.push({ kind: 'youtube', track: t });
+    repeat = true;
+    save('spotifyRepeat', true);
+    setStatus('', false);
+    void goTo(startAt, true).catch(() => {
+      setStatus('Could not start playback right now. Check your connection and try again.', false, 8000);
+    });
+    return true;
+  }
+
   async function startStarterStation(): Promise<void> {
     if (starterLoading) return;
     const token = ++starterToken;
@@ -1420,7 +1531,10 @@ export function initSpotify(): void {
       }
       // Prefer regular songs over live radio streams for the one-click starter mix.
       const songs = fetched.filter((t) => !LIVE_TITLE_RE.test(t.title));
-      const results = songs.length > 0 ? songs : fetched;
+      const results = (songs.length > 0 ? songs : fetched).slice(0, MAX_QUEUE);
+      starterTracks = results;
+      save(STARTER_STORE_KEY, { at: Date.now(), tracks: results });
+      ytFailed.clear();
       queue.length = 0;
       for (const t of results) queue.push({ kind: 'youtube', track: t });
       repeat = true;
@@ -1465,6 +1579,7 @@ export function initSpotify(): void {
     const track = searchResults[i];
     if (!track) return;
     cancelStarter();
+    ytFailed.clear();
     queue.length = 0;
     for (const t of searchResults) queue.push({ kind: 'youtube', track: t });
     // Search results behave like a radio queue: keep going non-stop until Repeat is turned off.
@@ -1498,13 +1613,24 @@ export function initSpotify(): void {
     if (queue.length === 0) return -1;
     const current = currentItem();
     if (current?.kind === 'spotify' && isCollection()) return -1;
-    if (shuffle && queue.length > 1) {
-      let pick = index;
-      while (pick === index) pick = Math.floor(Math.random() * queue.length);
-      return pick;
+    const n = queue.length;
+    const usable = (pick: number): boolean => {
+      const it = queue[pick];
+      return !!it && (it.kind !== 'youtube' || !ytFailed.has(it.track.id));
+    };
+    if (shuffle && n > 1) {
+      for (let tries = 0; tries < n * 2; tries++) {
+        const pick = Math.floor(Math.random() * n);
+        if (pick !== index && usable(pick)) return pick;
+      }
     }
-    if (index < queue.length - 1) return index + 1;
-    return repeat ? 0 : -1;
+    if (index < n - 1) {
+      for (let pick = index + 1; pick < n; pick++) if (usable(pick)) return pick;
+    }
+    if (repeat) {
+      for (let pick = 0; pick < n; pick++) if (usable(pick)) return pick;
+    }
+    return -1;
   }
 
   function onYtState(state: number): void {
@@ -1515,6 +1641,8 @@ export function initSpotify(): void {
     const S = YT.PlayerState;
     if (state === S.PLAYING) {
       paused = false;
+      ytWantPlay = true;
+      ytStartingAt = 0;
       embedPosAt = performance.now();
       if (ytPlayer) {
         const d = ytPlayer.getDuration();
@@ -1522,9 +1650,23 @@ export function initSpotify(): void {
         const c = ytPlayer.getCurrentTime();
         if (Number.isFinite(c) && c >= 0) position = c * 1000;
       }
-      render();
+      if (
+        statusMsg === 'Your browser blocked playback — tap Play again to start the music.' ||
+        statusMsg === 'Playback did not start — tap Play again to hear the music.'
+      ) {
+        setStatus('', false);
+      } else {
+        render();
+      }
+    } else if (state === S.BUFFERING) {
+      paused = false;
+      ytWantPlay = true;
+      ytStartingAt = 0;
+      embedPosAt = performance.now();
+      if (computedMode() === 'embed') render();
     } else if (state === S.PAUSED) {
       paused = true;
+      ytWantPlay = false;
       if (ytPlayer) {
         const c = ytPlayer.getCurrentTime();
         if (Number.isFinite(c) && c >= 0) position = c * 1000;
@@ -1533,6 +1675,8 @@ export function initSpotify(): void {
       if (computedMode() === 'embed') render();
     } else if (state === S.ENDED) {
       paused = true;
+      ytWantPlay = false;
+      ytStartingAt = 0;
       embedPosAt = performance.now();
       if (ytEndHandled) return;
       ytEndHandled = true;
@@ -1542,9 +1686,129 @@ export function initSpotify(): void {
     }
   }
 
-  function ensureYtPlayer(videoId: string): Promise<YTPlayer> {
+  function onYtAutoplayBlocked(): void {
+    if (!ytWantPlay && !ytStartingAt) return;
+    paused = true;
+    ytWantPlay = false;
+    ytStartingAt = 0;
+    if (ytPlayer) {
+      const c = ytPlayer.getCurrentTime();
+      if (Number.isFinite(c) && c >= 0) position = c * 1000;
+    }
+    embedPosAt = performance.now();
+    setStatus('Your browser blocked playback — tap Play again to start the music.', false, 7000);
+    if (computedMode() === 'embed') render();
+  }
+
+  function onYtError(): void {
+    const wasRequested = ytWantPlay || ytStartingAt > 0 || !paused;
+    if (ytCuedId) ytFailed.add(ytCuedId);
+    const item = currentItem();
+    if (!isYoutubeItem(item)) {
+      paused = true;
+      ytWantPlay = false;
+      ytStartingAt = 0;
+      if (computedMode() === 'embed') render();
+      return;
+    }
+    ytFailed.add(item.track.id);
+    if (!wasRequested) {
+      // Error while silently pre-warming the next track: remember it so the
+      // Play tap inside the user gesture can skip straight to a working track.
+      paused = true;
+      ytWantPlay = false;
+      ytStartingAt = 0;
+      if (computedMode() === 'embed') render();
+      return;
+    }
+    if (ytErrorGuard === item.track.id) return;
+    ytErrorGuard = item.track.id;
+    paused = true;
+    ytWantPlay = false;
+    ytStartingAt = 0;
+    embedPosAt = performance.now();
+    const next = nextQueueIndex();
+    if (next >= 0) {
+      setStatus(`“${item.track.title}” isn't available here — skipping to the next track.`, false, 4000);
+      void goTo(next, true).catch(() => {});
+      return;
+    }
+    setStatus('This track could not be played here. Open the Spotify page and search for another song.', false, 9000);
+    if (computedMode() === 'embed') render();
+  }
+
+  function revealYtHolder(): void {
+    spotifyHolder.hidden = true;
+    ytHolder.hidden = false;
+    ytHolder.classList.remove('prepared');
+  }
+
+  function cueYoutube(yt: YTPlayer, videoId: string): void {
+    yt.cueVideoById(videoId);
+    ytCuedId = videoId;
+    paused = true;
+    ytWantPlay = false;
+    ytStartingAt = 0;
+    duration = 0;
+    position = 0;
+    embedPosAt = performance.now();
+  }
+
+  function playYoutubeNow(item: { kind: 'youtube'; track: YtTrack }): void {
+    const yt = ytPlayer;
+    if (!yt) return;
+    revealYtHolder();
+    const track = item.track;
+    if (ytCuedId === track.id) {
+      if (yt.getPlayerState?.() === 0) yt.seekTo(0, true);
+      yt.playVideo();
+    } else {
+      yt.loadVideoById(track.id);
+      ytCuedId = track.id;
+    }
+    paused = false;
+    ytWantPlay = true;
+    ytErrorGuard = '';
+    ytStartingAt = performance.now();
+    ytEndHandled = false;
+    embedPosAt = performance.now();
+    render();
+  }
+
+  function warmYoutubePlayer(videoId: string): void {
+    if (auth) return;
+    if (ytPlayer) {
+      if (paused && !ytWantPlay && !ytStartingAt && ytCuedId !== videoId) {
+        try {
+          cueYoutube(ytPlayer, videoId);
+          if (computedMode() === 'embed') render();
+        } catch {
+          // ignore cue failures; Play will load the track directly
+        }
+      }
+      return;
+    }
+    if (ytCreating) return;
+    ytHolder.hidden = false;
+    ytHolder.classList.add('prepared');
+    void ensureYtPlayer(videoId, false).catch(() => {
+      ytHolder.classList.remove('prepared');
+      if (currentItem()?.kind !== 'youtube') ytHolder.hidden = true;
+    });
+  }
+
+  function warmIdleYoutube(): void {
+    if (auth) return;
+    const current = currentItem();
+    const first = starterTracks.find((t) => !ytFailed.has(t.id)) ?? starterTracks[0] ?? FALLBACK_STARTER_TRACKS[0];
+    const warmId = isYoutubeItem(current) ? current.track.id : first?.id;
+    if (warmId) warmYoutubePlayer(warmId);
+  }
+
+  function ensureYtPlayer(videoId: string, initialAutoplay = false): Promise<YTPlayer> {
     if (ytPlayer) return Promise.resolve(ytPlayer);
     if (!ytCreating) {
+      ytCuedId = videoId;
       ytCreating = loadYouTubeApi()
         .then(
           (YT) =>
@@ -1556,18 +1820,21 @@ export function initSpotify(): void {
                 width: '100%',
                 height: '100%',
                 videoId,
-                playerVars: { autoplay: 0, controls: 1, rel: 0, playsinline: 1, iv_load_policy: 3 },
+                playerVars: {
+                  autoplay: initialAutoplay ? 1 : 0,
+                  controls: 1,
+                  rel: 0,
+                  playsinline: 1,
+                  iv_load_policy: 3,
+                },
                 events: {
                   onReady: () => {
                     ytPlayer = player;
                     resolve(player);
                   },
                   onStateChange: (e) => onYtState(e.data),
-                  onError: () => {
-                    setStatus('That song could not be played here. Try another result.', false, 8000);
-                    paused = true;
-                    if (computedMode() === 'embed') render();
-                  },
+                  onError: () => onYtError(),
+                  onAutoplayBlocked: () => onYtAutoplayBlocked(),
                 },
               });
             }),
@@ -1649,6 +1916,8 @@ export function initSpotify(): void {
     position = 0;
     embedPosAt = performance.now();
     paused = true;
+    ytWantPlay = false;
+    ytStartingAt = 0;
     endHandled = false;
     ytEndHandled = false;
     dragging = false;
@@ -1662,6 +1931,7 @@ export function initSpotify(): void {
         queue.filter((q): q is { kind: 'spotify'; url: string } => q.kind === 'spotify').map((q) => q.url),
       );
       save(MUSIC_KIND_KEY, 'spotify');
+      ytHolder.classList.remove('prepared');
       ytHolder.hidden = true;
       spotifyHolder.hidden = false;
       if (ytPlayer) ytPlayer.pauseVideo();
@@ -1677,8 +1947,7 @@ export function initSpotify(): void {
     }
 
     const track = item.track;
-    spotifyHolder.hidden = true;
-    ytHolder.hidden = false;
+    revealYtHolder();
     if (controller) controller.pause();
     nowKey = '';
     nowSeq++;
@@ -1689,17 +1958,25 @@ export function initSpotify(): void {
     };
     saveYoutubeQueue();
     render();
-    const yt = await ensureYtPlayer(track.id);
+    if (ytPlayer) {
+      // Already warmed: call play/cue directly so playback happens inside the
+      // click gesture (required by mobile Safari and strict autoplay policies).
+      if (autoplay) playYoutubeNow(item);
+      else {
+        cueYoutube(ytPlayer, track.id);
+        if (computedMode() === 'embed') render();
+      }
+      return;
+    }
+    ytWantPlay = autoplay;
+    const yt = await ensureYtPlayer(track.id, autoplay);
     if (currentItem() !== item) return;
     if (autoplay) {
-      yt.loadVideoById(track.id);
-      paused = false;
-      embedPosAt = performance.now();
+      playYoutubeNow(item);
     } else {
-      yt.cueVideoById(track.id);
-      paused = true;
+      cueYoutube(yt, track.id);
+      if (computedMode() === 'embed') render();
     }
-    if (computedMode() === 'embed') render();
   }
 
   function restoreEmbedIfAny(): void {
@@ -1740,11 +2017,27 @@ export function initSpotify(): void {
         });
         return;
       }
-      if (paused) ytPlayer.playVideo();
-      else ytPlayer.pauseVideo();
-      paused = !paused;
-      embedPosAt = performance.now();
-      render();
+      if (!paused) {
+        ytWantPlay = false;
+        ytStartingAt = 0;
+        ytPlayer.pauseVideo();
+        paused = true;
+        embedPosAt = performance.now();
+        render();
+        return;
+      }
+      if (ytFailed.has(item.track.id)) {
+        const next = nextQueueIndex();
+        if (next >= 0) {
+          void goTo(next, true).catch(() => {
+            setStatus('Could not start playback right now. Check your connection and try again.', false, 8000);
+          });
+          return;
+        }
+        ytFailed.delete(item.track.id);
+      }
+      // Synchronous call inside the click gesture: starts/loads immediately.
+      playYoutubeNow(item);
       return;
     }
     if (item?.kind === 'spotify') {
@@ -1756,8 +2049,8 @@ export function initSpotify(): void {
       }
       return;
     }
-    // Nothing loaded yet: start a free non-stop lo-fi study station.
-    void startStarterStation();
+    // Nothing loaded yet: start the prefetched free lo-fi mix immediately.
+    if (!startStarterNow()) void startStarterStation();
   };
 
   prevBtn.onclick = () => {
@@ -2048,6 +2341,19 @@ export function initSpotify(): void {
         schedulePoll(900);
       }
     } else if (m === 'embed' && !dragging) {
+      // If playback was requested but the player never started (autoplay policy
+      // without an event, stalled embed, etc.), return to a clear Play state.
+      if (ytStartingAt && performance.now() - ytStartingAt > 8000 && ytPlayer) {
+        const state = ytPlayer.getPlayerState?.();
+        const c = ytPlayer.getCurrentTime();
+        if (state !== 1 && state !== 3 && !(Number.isFinite(c) && c > 0.5)) {
+          ytStartingAt = 0;
+          ytWantPlay = false;
+          paused = true;
+          embedPosAt = performance.now();
+          setStatus('Playback did not start — tap Play again to hear the music.', false, 7000);
+        }
+      }
       let ended = false;
       if (isYoutubeItem(currentItem()) && ytPlayer) {
         const d = ytPlayer.getDuration();
@@ -2077,6 +2383,10 @@ export function initSpotify(): void {
       return;
     }
     render();
+    // Warm a paused YouTube player and prefetch the starter mix before the first
+    // tap, so pressing Play never waits on a network round-trip in the gesture.
+    warmIdleYoutube();
+    if (!starterCacheFresh) void prefetchStarter();
     if (!restoredYoutube && savedEmbedUrl) {
       let i = queue.findIndex((it) => it.kind === 'spotify' && it.url === savedEmbedUrl);
       if (i === -1) {

@@ -370,11 +370,12 @@ a { color: var(--acc); }
 body:not([data-page='spotify']) .embed-host,
 body:not([data-spotify='embed']) .embed-host {
   position: fixed;
-  left: -10000px;
+  left: 0;
   top: 0;
-  width: 400px;
-  height: 460px;
-  visibility: hidden;
+  width: 200px;
+  height: 150px;
+  overflow: hidden;
+  opacity: 0;
   pointer-events: none;
 }
 
@@ -886,6 +887,21 @@ body:not([data-spotify='embed']) .embed-host {
   border-radius: 12px;
   overflow: hidden;
   background: #000;
+}
+/* A paused player warmed before the first tap keeps Safari's scripted-playback
+   gesture requirement satisfied. It stays rendered (not display:none) so the
+   embedded YouTube document finishes loading, but is invisible until played. */
+.yt-player.prepared {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 200px;
+  height: 150px;
+  margin: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: transparent;
 }
 .yt-player iframe {
   width: 100%;
