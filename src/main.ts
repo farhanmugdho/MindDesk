@@ -127,7 +127,7 @@ app.innerHTML = `
       <a class="back" href="#home">← Back</a>
     </div>
     <h2>Spotify</h2>
-    <p><small>Show what you are listening to on Spotify right here, and control it from MindDesk.</small></p>
+    <p><small>Search and play songs free inside MindDesk — or connect a Spotify Premium account to mirror and control your Spotify app.</small></p>
     <div id="spLive" class="sp-live" data-state="off">
       <div class="sp-live-head">
         <span class="sp-dot" aria-hidden="true"></span>

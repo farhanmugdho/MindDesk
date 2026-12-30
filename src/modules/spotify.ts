@@ -49,6 +49,7 @@ interface YTPlayer {
   seekTo(seconds: number, allowSeekAhead: boolean): void;
   getCurrentTime(): number;
   getDuration(): number;
+  getPlayerState?(): number;
   destroy(): void;
 }
 
@@ -1888,6 +1889,7 @@ export function initSpotify(): void {
         schedulePoll(900);
       }
     } else if (m === 'embed' && !dragging) {
+      let ended = false;
       if (isYoutubeItem(currentItem()) && ytPlayer) {
         const d = ytPlayer.getDuration();
         if (Number.isFinite(d) && d > 0) duration = d * 1000;
@@ -1896,8 +1898,13 @@ export function initSpotify(): void {
           position = c * 1000;
           embedPosAt = performance.now();
         }
+        // Safety net in case the ENDED state event is missed: keep the queue moving.
+        if (!paused && !ytEndHandled && duration > 0 && ytPlayer.getPlayerState?.() === 0) {
+          ended = true;
+          onYtState(0);
+        }
       }
-      if (duration > 0) renderTimeline(embedPosition(), duration);
+      if (!ended && duration > 0) renderTimeline(embedPosition(), duration);
     }
   }, 250);
 

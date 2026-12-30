@@ -65,6 +65,6 @@ Notes:
 - Playback **control** (pause, play, next, previous, seek, shuffle, repeat) requires a Spotify Premium account and an active Spotify device. Spotify's error message is shown in the bar if control is refused.
 - The bar polls `/v1/me/player` every few seconds while the tab is visible and syncs in both directions, so actions in the Spotify app and in MindDesk stay together.
 - Without a connection (or without Premium), use **Search & play**: type a song name, click a result, and the list plays continuously inside MindDesk. Pasting a Spotify link still uses Spotify's in-page embed player as a fallback.
-- **Free search** is powered by YouTube's public embed player through `/api/music-search.php`, because Spotify's own search API requires Premium on the developer app owner account. Search results link to the original YouTube videos and play inside MindDesk without leaving the app.
+- **Free search** is powered by YouTube Music search results and YouTube's public embed player through `/api/music-search.php`, because Spotify's own search API requires Premium on the developer app owner account. Results show album art, song and artist; clicking one plays it inside MindDesk and auto-advances through the list so playback keeps going without leaving the app.
 
 <!-- language-stats-refresh-2 -->
