@@ -128,6 +128,19 @@ app.innerHTML = `
     </div>
     <h2>Spotify</h2>
     <p><small>Search and play songs free inside MindDesk — or connect a Spotify Premium account to mirror and control your Spotify app.</small></p>
+    <div class="sp-search-head">
+      <h3>Search &amp; play</h3>
+      <small>Type any song, artist or album — no Spotify Premium or login needed. Pick a result and songs keep playing non-stop while you use MindDesk.</small>
+    </div>
+    <form id="qf" class="row"><input id="sq" placeholder="Search songs, e.g. Hum Tum" autocomplete="off" /><button id="spSearchBtn" type="submit">Search</button></form>
+    <div class="row">
+      <button class="chip sp-chip" type="button" data-q="lofi study">Lo-fi study</button>
+      <button class="chip sp-chip" type="button" data-q="calm songs">Calm</button>
+      <button class="chip sp-chip" type="button" data-q="focus music">Focus</button>
+      <button class="chip sp-chip" type="button" data-q="nature sounds">Nature sounds</button>
+    </div>
+    <div id="musicResults" class="music-results" role="list" hidden></div>
+    <p id="spMsg" class="sp-msg" role="status" hidden></p>
     <div id="spLive" class="sp-live" data-state="off">
       <div class="sp-live-head">
         <span class="sp-dot" aria-hidden="true"></span>
@@ -153,19 +166,6 @@ app.innerHTML = `
         <small id="spSetupHint">Pause, skip and seek control your active Spotify app (Spotify Premium is required for playback control). Keep MindDesk open in a tab while you listen.</small>
       </details>
     </div>
-    <p id="spMsg" class="sp-msg" role="status" hidden></p>
-    <div class="sp-search-head">
-      <h3>Search &amp; play</h3>
-      <small>Type any song, artist or album — no Spotify Premium or login needed. Pick a result and songs keep playing non-stop while you use MindDesk.</small>
-    </div>
-    <form id="qf" class="row"><input id="sq" placeholder="Search songs, e.g. Hum Tum" autocomplete="off" /><button id="spSearchBtn" type="submit">Search</button></form>
-    <div class="row">
-      <button class="chip sp-chip" type="button" data-q="lofi study">Lo-fi study</button>
-      <button class="chip sp-chip" type="button" data-q="calm songs">Calm</button>
-      <button class="chip sp-chip" type="button" data-q="focus music">Focus</button>
-      <button class="chip sp-chip" type="button" data-q="nature sounds">Nature sounds</button>
-    </div>
-    <div id="musicResults" class="music-results" role="list" hidden></div>
     <p><small>Or paste a Spotify playlist, album or track link to use Spotify's own player.</small></p>
     <form id="sf" class="row"><input id="su" placeholder="Paste a Spotify playlist, album, or track link" required /><button id="sfBtn" type="submit">Load player</button></form>
     <small id="sfHint">Paste a song or playlist link, press Load player, and the mini player follows you across every page.</small>

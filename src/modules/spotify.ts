@@ -1278,6 +1278,7 @@ export function initSpotify(): void {
     });
     musicResults.append(list);
     syncSearchHighlight();
+    musicResults.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
   async function searchMusic(rawQuery: string): Promise<void> {
