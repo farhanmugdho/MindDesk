@@ -594,13 +594,13 @@ export function initSpotify(): void {
   }
 
   function pauseEmbed(): void {
-    if (controller) controller.pause();
-    if (ytPlayer && !paused) ytPlayer.pauseVideo();
     if (!paused) {
       position = embedPosition();
       embedPosAt = performance.now();
       paused = true;
     }
+    if (controller) controller.pause();
+    if (ytPlayer) ytPlayer.pauseVideo();
   }
 
   function renderSpotifyCard(): void {
@@ -682,7 +682,7 @@ export function initSpotify(): void {
       repeatBtn.title = repeat ? 'Repeat on' : 'Repeat off';
       const canNext = collection || repeat || (shuffle && queue.length > 1) || index < queue.length - 1;
       nextBtn.disabled = !canNext;
-      nextBtn.title = canNext ? 'Next' : 'Open another Spotify link or turn on repeat';
+      nextBtn.title = canNext ? 'Next' : 'Open another song or link, or turn on repeat';
       prevBtn.disabled = false;
       prevBtn.title = 'Previous / restart';
       seek.disabled = duration <= 0;
