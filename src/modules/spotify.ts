@@ -49,7 +49,7 @@ const AUTHORIZE_URL = 'https://accounts.spotify.com/authorize';
 const SCOPES = 'user-read-playback-state user-modify-playback-state user-read-currently-playing';
 const PKCE_KEY = 'spotifyPkce';
 const SETUP_HINT =
-  'Pause, skip and seek control your active Spotify app (Spotify Premium is required for playback control). Keep MindDesk open in a tab while you listen.';
+  'Pause, skip and seek control your active Spotify app. Spotify Premium is required for playback control, and Spotify also requires Premium on the developer app owner account for Web API access. Keep MindDesk open in a tab while you listen.';
 
 /** Bar heights (%) for the waveform, matching the static mini-player design. */
 const WAVE = [
@@ -357,6 +357,7 @@ export function initSpotify(): void {
   // Live (Spotify account) playback state
   let live: LiveState | null = null;
   let liveLoaded = false;
+  let liveBlocked = false;
   let liveFail = 0;
   let liveBackoff = 0;
   let polling = false;
@@ -512,7 +513,9 @@ export function initSpotify(): void {
         ? live.isPlaying
           ? `Playing ${live.title}${live.artist ? ' — ' + live.artist : ''} · control it from the bar above or paste a link below.`
           : `Paused on ${live.title}${live.artist ? ' — ' + live.artist : ''} · control it from the bar above or paste a link below.`
-        : 'Start a song in the Spotify app (or paste a link below) and it appears in the bar above.';
+        : liveBlocked
+          ? 'Spotify refused the request. Read the message below for the exact reason.'
+          : 'Start a song in the Spotify app (or paste a link below) and it appears in the bar above.';
       spLiveBtn.textContent = 'Disconnect';
       spLiveBtn.title = 'Disconnect Spotify from MindDesk';
       spSetupHint.textContent = SETUP_HINT;
@@ -585,7 +588,8 @@ export function initSpotify(): void {
       seek.disabled = duration <= 0;
       if (!dragging) renderTimeline(embedPosition(), duration);
     } else if (m === 'idle') {
-      if (liveLoaded) setNowDom('Nothing playing on Spotify', 'Start a song in the Spotify app and it shows up here', '');
+      if (liveBlocked) setNowDom('Spotify blocked the request', 'See the message below — check Premium, User Management, or the active device', '');
+      else if (liveLoaded) setNowDom('Nothing playing on Spotify', 'Start a song in the Spotify app and it shows up here', '');
       else setNowDom('Connecting to Spotify…', 'Checking what is playing', '');
       deviceEl.hidden = true;
       playingNow = false;
@@ -693,13 +697,32 @@ export function initSpotify(): void {
   function friendlyError(status: number, message: string, reason = ''): string {
     const m = message.toLowerCase();
     const rs = reason.toUpperCase();
-    if (status === 403 && (rs === 'PREMIUM_REQUIRED' || m.includes('premium'))) {
-      return 'Spotify Premium is required to control playback (pause, skip, seek) from MindDesk.';
+    if (status === 403) {
+      if (rs === 'PREMIUM_REQUIRED' || m.includes('premium')) {
+        if (m.includes('owner of the app')) {
+          return 'Spotify requires Premium on the account that owns this developer app for Web API access. Use a Premium account or the embed player below.';
+        }
+        return 'Spotify Premium is required for playback access and control from MindDesk.';
+      }
+      if (
+        m.includes('not registered') ||
+        m.includes('may not be registered') ||
+        m.includes('allowlist') ||
+        m.includes('check settings')
+      ) {
+        return 'This Spotify account is not allowed to use this developer app. Log in with the app owner account, or add this account under User Management in the Spotify Developer Dashboard.';
+      }
+      if (m.includes('restriction') || m.includes('restricted') || m.includes('local file') || rs === 'UNKNOWN') {
+        return 'Spotify refused because playback is restricted — usually an ad, a local/offline file, or a device that does not accept commands. Start a normal online song in Spotify and try again.';
+      }
+      const detail = [message, reason].filter(Boolean).join(' / ');
+      return detail
+        ? `Spotify refused the request (403): ${detail}`
+        : 'Spotify refused the request (403). Check Premium, User Management access, and the active device.';
     }
     if (status === 404 || rs === 'NO_ACTIVE_DEVICE') return 'Open Spotify on a device, press play once, then try again.';
     if (status === 429) return 'Spotify is rate-limiting requests — try again in a moment.';
     if (status === 401) return 'Spotify session expired. Press Connect Spotify to reconnect.';
-    if (status === 403) return 'Spotify blocked that action (an ad, a local file, or a restricted device).';
     if (status >= 500) return 'Spotify is having trouble right now. Try again in a moment.';
     return message ? `Spotify: ${message}` : 'Spotify could not do that right now.';
   }
@@ -801,6 +824,7 @@ export function initSpotify(): void {
       if (!auth) return;
       if (r.status === 204) {
         liveLoaded = true;
+        liveBlocked = false;
         live = null;
         liveFail = 0;
         liveBackoff = 0;
@@ -811,6 +835,7 @@ export function initSpotify(): void {
         const data = (await r.json()) as SpotifyPlayerResponse;
         if (!auth) return;
         liveLoaded = true;
+        liveBlocked = false;
         liveFail = 0;
         liveBackoff = 0;
         clearSticky();
@@ -822,6 +847,9 @@ export function initSpotify(): void {
         const err = await apiError(r);
         if (!auth) return;
         liveLoaded = true;
+        liveBlocked = true;
+        liveFail = 0;
+        liveBackoff = 30000;
         setSticky(friendlyError(403, err.message, err.reason));
       } else {
         liveFail++;
@@ -847,6 +875,7 @@ export function initSpotify(): void {
 
   function startLive(): void {
     liveLoaded = false;
+    liveBlocked = false;
     live = null;
     liveFail = 0;
     liveBackoff = 0;
@@ -863,6 +892,7 @@ export function initSpotify(): void {
     pollAgain = false;
     live = null;
     liveLoaded = false;
+    liveBlocked = false;
     liveFail = 0;
     liveBackoff = 0;
     endPinged = false;

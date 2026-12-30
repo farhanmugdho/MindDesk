@@ -60,7 +60,8 @@ One-time setup (done in the app, stored in this browser's localStorage):
 > **`redirect_uri: Not matching configuration`?** Spotify rejects the sign-in before MindDesk can handle it. Add the exact URL shown on MindDesk's Spotify page (including `https://` and the trailing `/`) to the **same Spotify app that owns the Client ID you pasted**, then press **Connect** again. If you use `localhost`, a Vercel preview URL, or `www`, that exact address must be added as its own Redirect URI.
 
 Notes:
-- Playback **control** (pause, play, next, previous, seek, shuffle, repeat) requires a Spotify Premium account and an active Spotify device; reading what is playing works for the connected account. Spotify's error message is shown in the bar if control is refused.
+- **`403` / "Spotify blocked that action" or "Spotify refused"**: Since Spotify's February 2026 Developer Mode rules, the account that owns the developer app needs **Spotify Premium** for every Web API request (including reading what is playing), and any other Spotify account that signs in must be added under **User Management** in the Spotify Developer Dashboard (up to 5 users). Playback control also requires Premium on the listening account. Start a normal online song on an active device and avoid ads/local/offline files. MindDesk now shows the exact Spotify reason in the message below the player.
+- Playback **control** (pause, play, next, previous, seek, shuffle, repeat) requires a Spotify Premium account and an active Spotify device. Spotify's error message is shown in the bar if control is refused.
 - The bar polls `/v1/me/player` every few seconds while the tab is visible and syncs in both directions, so actions in the Spotify app and in MindDesk stay together.
 - Without a connection, pasting a link in the Spotify page still uses the in-page embed player as a fallback.
 
