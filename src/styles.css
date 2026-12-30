@@ -484,12 +484,6 @@ body:not([data-spotify='embed']) .embed-host {
 }
 .mini-player[data-mode='connect'] .mp-status,
 .mini-player[data-mode='idle'] .mp-status { margin-top: 10px; }
-.mini-player[data-mode='connect'],
-.mini-player[data-mode='idle'] { padding-bottom: 14px; }
-.mini-player[data-mode='connect'] .mp-now,
-.mini-player[data-mode='idle'] .mp-now { margin-bottom: 0; }
-.mini-player[data-mode='connect'] .mp-body,
-.mini-player[data-mode='idle'] .mp-body { display: none; }
 .mp-timeline {
   display: flex;
   align-items: center;

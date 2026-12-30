@@ -90,6 +90,25 @@ const URL_RE =
   /^(?:https?:\/\/)?(?:open\.)?spotify\.com\/(?:intl-[a-z-]+\/)?(?:embed\/)?(track|album|playlist|artist|episode|show)\/([A-Za-z0-9]+)/i;
 const URI_RE = /^spotify:(track|album|playlist|artist|episode|show):([A-Za-z0-9]+)$/i;
 const MAX_QUEUE = 30;
+const TRACK_STORE_KEY = 'musicTracks';
+const TRACK_INDEX_KEY = 'musicIndex';
+const MUSIC_KIND_KEY = 'musicKind';
+const STARTER_QUERY = 'lofi study';
+
+function normalizeTrack(raw: unknown): YtTrack | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.id !== 'string' || !/^[A-Za-z0-9_-]{11}$/.test(o.id)) return null;
+  if (typeof o.title !== 'string' || !o.title.trim()) return null;
+  const thumb = typeof o.thumb === 'string' && /^https?:\/\//i.test(o.thumb) ? o.thumb : '';
+  return {
+    id: o.id,
+    title: o.title.trim(),
+    channel: typeof o.channel === 'string' ? o.channel.trim() : '',
+    duration: typeof o.duration === 'string' ? o.duration.trim() : '',
+    thumb: thumb || `https://i.ytimg.com/vi/${o.id}/mqdefault.jpg`,
+  };
+}
 
 const TOKEN_URL = 'https://accounts.spotify.com/api/token';
 const AUTHORIZE_URL = 'https://accounts.spotify.com/authorize';
@@ -475,6 +494,8 @@ export function initSpotify(): void {
   const domNow = { title: '\u0000', artist: '\u0000', art: '\u0000' };
   let searchResults: YtTrack[] = [];
   let searchSeq = 0;
+  let starterLoading = false;
+  let starterToken = 0;
 
   const TOKEN_RE = /\/me\/player(?:\/|$)/;
 
@@ -646,6 +667,7 @@ export function initSpotify(): void {
     spMsg.hidden = !statusMsg;
     connectBtn.hidden = m !== 'connect';
 
+    const noItem = !currentItem() && m !== 'live';
     let playingNow = false;
     if (m === 'live' && live) {
       setNowDom(live.title, live.artist, live.art);
@@ -689,20 +711,41 @@ export function initSpotify(): void {
       seek.disabled = duration <= 0;
       if (!dragging) renderTimeline(embedPosition(), duration);
     } else if (m === 'idle') {
-      if (liveBlocked) setNowDom('Spotify blocked the request', 'See the message below — check Premium, User Management, or the active device', '');
-      else if (liveLoaded) setNowDom('Nothing playing on Spotify', 'Start a song in the Spotify app and it shows up here', '');
-      else setNowDom('Connecting to Spotify…', 'Checking what is playing', '');
+      if (liveBlocked) setNowDom('Spotify blocked the request', 'See the message below — check Premium, or press Play for free music', '');
+      else if (liveLoaded) setNowDom('Nothing playing on Spotify', 'Start a song in the Spotify app — or press Play for free music', '');
+      else setNowDom('Connecting to Spotify…', 'Checking what is playing — or press Play for free music', '');
       deviceEl.hidden = true;
       playingNow = false;
+      prevBtn.disabled = true;
+      nextBtn.disabled = true;
+      shuffleBtn.disabled = true;
+      shuffleBtn.setAttribute('aria-pressed', String(shuffle));
+      repeatBtn.disabled = false;
+      repeatBtn.setAttribute('aria-pressed', String(repeat));
+      repeatBtn.dataset.repeat = repeat ? 'context' : 'off';
+      repeatBtn.title = repeat ? 'Repeat on' : 'Repeat off';
+      seek.disabled = true;
+      if (!dragging) renderTimeline(0, 0);
     } else {
-      setNowDom('Spotify', 'Connect to see what you are listening to', '');
+      setNowDom('Free music', 'Press Play for a lo-fi study mix — or search any song', '');
       deviceEl.hidden = true;
       playingNow = false;
+      prevBtn.disabled = true;
+      nextBtn.disabled = true;
+      shuffleBtn.disabled = true;
+      shuffleBtn.setAttribute('aria-pressed', String(shuffle));
+      repeatBtn.disabled = false;
+      repeatBtn.setAttribute('aria-pressed', String(repeat));
+      repeatBtn.dataset.repeat = repeat ? 'context' : 'off';
+      repeatBtn.title = repeat ? 'Repeat on' : 'Repeat off';
+      seek.disabled = true;
+      if (!dragging) renderTimeline(0, 0);
     }
 
+    if (m !== 'live') playBtn.disabled = starterLoading;
     bar.classList.toggle('playing', playingNow);
     playBtn.setAttribute('aria-label', playingNow ? 'Pause' : 'Play');
-    playBtn.title = playingNow ? 'Pause' : 'Play';
+    playBtn.title = playingNow ? 'Pause' : noItem ? 'Play a free lo-fi study mix' : 'Play';
     renderSpotifyCard();
   }
 
@@ -1281,6 +1324,107 @@ export function initSpotify(): void {
     musicResults.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
+  async function fetchMusic(query: string): Promise<YtTrack[]> {
+    const r = await fetch(`/api/music-search.php?q=${encodeURIComponent(query)}`);
+    const data = (await r.json()) as { results?: unknown; error?: unknown };
+    if (!r.ok || !Array.isArray(data.results)) {
+      throw new Error(typeof data.error === 'string' ? data.error : 'Search failed');
+    }
+    const results: YtTrack[] = [];
+    for (const raw of data.results) {
+      const track = normalizeTrack(raw);
+      if (track && !results.some((t) => t.id === track.id)) results.push(track);
+    }
+    return results;
+  }
+
+  function saveYoutubeQueue(): void {
+    const tracks: YtTrack[] = [];
+    let at = 0;
+    for (let k = 0; k < queue.length; k++) {
+      const it = queue[k];
+      if (it.kind !== 'youtube') continue;
+      if (k === index) at = tracks.length;
+      tracks.push(it.track);
+    }
+    const trimmed = tracks.slice(0, MAX_QUEUE);
+    if (trimmed.length === 0) return;
+    save(TRACK_STORE_KEY, trimmed);
+    save(TRACK_INDEX_KEY, Math.min(at, trimmed.length - 1));
+    save(MUSIC_KIND_KEY, 'youtube');
+  }
+
+  /** Restore the last YouTube queue without creating an iframe; the Play button starts it. */
+  function restoreSavedMusic(): boolean {
+    if (load<unknown>(MUSIC_KIND_KEY, '') === 'spotify') return false;
+    const stored = load<unknown>(TRACK_STORE_KEY, []);
+    const tracks: YtTrack[] = [];
+    if (Array.isArray(stored)) {
+      for (const raw of stored) {
+        const track = normalizeTrack(raw);
+        if (track && !tracks.some((t) => t.id === track.id)) tracks.push(track);
+      }
+    }
+    const trimmed = tracks.slice(0, MAX_QUEUE);
+    if (trimmed.length === 0) return false;
+    queue.length = 0;
+    for (const t of trimmed) queue.push({ kind: 'youtube', track: t });
+    const rawIdx = load<unknown>(TRACK_INDEX_KEY, 0);
+    const savedIdx = typeof rawIdx === 'number' && Number.isFinite(rawIdx) ? Math.round(rawIdx) : 0;
+    index = Math.max(0, Math.min(trimmed.length - 1, savedIdx));
+    const track = trimmed[index];
+    embedLoaded = true;
+    paused = true;
+    duration = 0;
+    position = 0;
+    embedPosAt = performance.now();
+    ytEndHandled = false;
+    embedNow = {
+      title: track.title,
+      artist: track.channel || 'YouTube Music',
+      art: track.thumb || `https://i.ytimg.com/vi/${track.id}/mqdefault.jpg`,
+    };
+    return true;
+  }
+
+  function cancelStarter(): void {
+    starterToken++;
+    if (!starterLoading) return;
+    starterLoading = false;
+    if (statusMsg === 'Loading a free lo-fi study mix…') setStatus('', false);
+    else render();
+  }
+
+  async function startStarterStation(): Promise<void> {
+    if (starterLoading) return;
+    const token = ++starterToken;
+    starterLoading = true;
+    clearSticky();
+    setStatus('Loading a free lo-fi study mix…', false, 12000);
+    try {
+      const results = await fetchMusic(STARTER_QUERY);
+      if (token !== starterToken) return;
+      if (results.length === 0) throw new Error('No songs found');
+      if (auth && live?.isPlaying) {
+        starterLoading = false;
+        setStatus('', false);
+        return;
+      }
+      queue.length = 0;
+      for (const t of results) queue.push({ kind: 'youtube', track: t });
+      repeat = true;
+      save('spotifyRepeat', true);
+      starterLoading = false;
+      await goTo(0, true);
+      if (token === starterToken) setStatus('', false);
+    } catch (err) {
+      if (token !== starterToken) return;
+      starterLoading = false;
+      const detail = err instanceof Error && err.message ? ` (${err.message})` : '';
+      setStatus(`Could not start free music right now${detail}. Open the Spotify page to search for a song.`, false, 9000);
+    }
+  }
+
   async function searchMusic(rawQuery: string): Promise<void> {
     const query = rawQuery.trim();
     if (!query) return;
@@ -1292,26 +1436,8 @@ export function initSpotify(): void {
     note.textContent = `Searching for “${query}”…`;
     musicResults.append(note);
     try {
-      const r = await fetch(`/api/music-search.php?q=${encodeURIComponent(query)}`);
-      const data = (await r.json()) as { results?: unknown; error?: unknown };
+      const results = await fetchMusic(query);
       if (seq !== searchSeq) return;
-      if (!r.ok || !Array.isArray(data.results)) {
-        throw new Error(typeof data.error === 'string' ? data.error : 'Search failed');
-      }
-      const results: YtTrack[] = [];
-      for (const raw of data.results) {
-        if (!raw || typeof raw !== 'object') continue;
-        const o = raw as Record<string, unknown>;
-        if (typeof o.id !== 'string' || !/^[A-Za-z0-9_-]{11}$/.test(o.id)) continue;
-        if (typeof o.title !== 'string' || !o.title.trim()) continue;
-        results.push({
-          id: o.id,
-          title: o.title.trim(),
-          channel: typeof o.channel === 'string' ? o.channel.trim() : '',
-          duration: typeof o.duration === 'string' ? o.duration.trim() : '',
-          thumb: typeof o.thumb === 'string' && o.thumb ? o.thumb : `https://i.ytimg.com/vi/${o.id}/mqdefault.jpg`,
-        });
-      }
       searchResults = results;
       renderSearchResults(results, query);
     } catch (err) {
@@ -1327,6 +1453,7 @@ export function initSpotify(): void {
   function playSearchResult(i: number): void {
     const track = searchResults[i];
     if (!track) return;
+    cancelStarter();
     queue.length = 0;
     for (const t of searchResults) queue.push({ kind: 'youtube', track: t });
     // Search results behave like a radio queue: keep going non-stop until Repeat is turned off.
@@ -1523,6 +1650,7 @@ export function initSpotify(): void {
         'spotifyQueue',
         queue.filter((q): q is { kind: 'spotify'; url: string } => q.kind === 'spotify').map((q) => q.url),
       );
+      save(MUSIC_KIND_KEY, 'spotify');
       ytHolder.hidden = true;
       spotifyHolder.hidden = false;
       if (ytPlayer) ytPlayer.pauseVideo();
@@ -1548,6 +1676,7 @@ export function initSpotify(): void {
       artist: track.channel || 'YouTube',
       art: track.thumb || `https://i.ytimg.com/vi/${track.id}/mqdefault.jpg`,
     };
+    saveYoutubeQueue();
     render();
     const yt = await ensureYtPlayer(track.id);
     if (currentItem() !== item) return;
@@ -1592,8 +1721,14 @@ export function initSpotify(): void {
       void liveControl(() => apiFetch(target, { method: 'PUT' }));
       return;
     }
-    if (isYoutubeItem(currentItem())) {
-      if (!ytPlayer) return;
+    const item = currentItem();
+    if (isYoutubeItem(item)) {
+      if (!ytPlayer) {
+        void goTo(index, true).catch(() => {
+          setStatus('Could not start playback right now. Check your connection and try again.', false, 8000);
+        });
+        return;
+      }
       if (paused) ytPlayer.playVideo();
       else ytPlayer.pauseVideo();
       paused = !paused;
@@ -1601,7 +1736,17 @@ export function initSpotify(): void {
       render();
       return;
     }
-    controller?.togglePlay();
+    if (item?.kind === 'spotify') {
+      if (controller) controller.togglePlay();
+      else {
+        void goTo(index, true).catch(() => {
+          setStatus('Could not load the Spotify player. Check your connection and try again.', false, 8000);
+        });
+      }
+      return;
+    }
+    // Nothing loaded yet: start a free non-stop lo-fi study station.
+    void startStarterStation();
   };
 
   prevBtn.onclick = () => {
@@ -1834,6 +1979,7 @@ export function initSpotify(): void {
       return;
     }
     urlInput.value = '';
+    cancelStarter();
     if (auth) {
       void playOnSpotify(url);
       return;
@@ -1910,6 +2056,7 @@ export function initSpotify(): void {
   }, 250);
 
   async function boot(): Promise<void> {
+    const restoredYoutube = restoreSavedMusic();
     render();
     if (!clientId && !auth && !spSetup.open) spSetup.open = true;
     await handleRedirect();
@@ -1918,7 +2065,7 @@ export function initSpotify(): void {
       return;
     }
     render();
-    if (savedEmbedUrl) {
+    if (!restoredYoutube && savedEmbedUrl) {
       let i = queue.findIndex((it) => it.kind === 'spotify' && it.url === savedEmbedUrl);
       if (i === -1) {
         queue.push({ kind: 'spotify', url: savedEmbedUrl });
