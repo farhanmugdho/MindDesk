@@ -154,9 +154,19 @@ app.innerHTML = `
       </details>
     </div>
     <p id="spMsg" class="sp-msg" role="status" hidden></p>
-    <p><small>Search Spotify, or start a playlist, album or track on your Spotify app.</small></p>
-    <form id="qf" class="row"><input id="sq" placeholder="Search songs, artists or playlists on Spotify" /><button type="submit">Find songs</button></form>
-    <div class="row"><a class="chip" href="https://open.spotify.com/search/lofi%20study" target="_blank" rel="noopener noreferrer">Lo-fi study</a><a class="chip" href="https://open.spotify.com/search/calm" target="_blank" rel="noopener noreferrer">Calm</a><a class="chip" href="https://open.spotify.com/search/focus" target="_blank" rel="noopener noreferrer">Focus</a><a class="chip" href="https://open.spotify.com/search/nature%20sounds" target="_blank" rel="noopener noreferrer">Nature sounds</a></div>
+    <div class="sp-search-head">
+      <h3>Search &amp; play</h3>
+      <small>Type any song, artist or album — no Spotify Premium or login needed. Pick a result and songs keep playing non-stop while you use MindDesk.</small>
+    </div>
+    <form id="qf" class="row"><input id="sq" placeholder="Search songs, e.g. Hum Tum" autocomplete="off" /><button id="spSearchBtn" type="submit">Search</button></form>
+    <div class="row">
+      <button class="chip sp-chip" type="button" data-q="lofi study">Lo-fi study</button>
+      <button class="chip sp-chip" type="button" data-q="calm songs">Calm</button>
+      <button class="chip sp-chip" type="button" data-q="focus music">Focus</button>
+      <button class="chip sp-chip" type="button" data-q="nature sounds">Nature sounds</button>
+    </div>
+    <div id="musicResults" class="music-results" role="list" hidden></div>
+    <p><small>Or paste a Spotify playlist, album or track link to use Spotify's own player.</small></p>
     <form id="sf" class="row"><input id="su" placeholder="Paste a Spotify playlist, album, or track link" required /><button id="sfBtn" type="submit">Load player</button></form>
     <small id="sfHint">Paste a song or playlist link, press Load player, and the mini player follows you across every page.</small>
   </section>
@@ -189,7 +199,7 @@ app.innerHTML = `
       <form id="cf" class="row"><input id="ci" placeholder="Ask about your topic" required /><button type="submit">Ask</button></form>
     </div>
   </section>
-  <div id="embedHost" class="embed-host"><div id="player"></div></div>
+  <div id="embedHost" class="embed-host"><div id="player"></div><div id="ytPlayer" class="yt-player" hidden></div></div>
 </main>`;
 
 const DAY_COVER = "url('/cover-day.jpg')";
