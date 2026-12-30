@@ -1214,7 +1214,7 @@ export function initSpotify(): void {
     const playingId = isYoutubeItem(item) ? item.track.id : '';
     musicResults.querySelectorAll<HTMLButtonElement>('.song-row').forEach((row) => {
       const on = !!playingId && row.dataset.id === playingId;
-      row.classList.toggle('on', on);
+      row.classList.toggle('playing', on);
       row.setAttribute('aria-current', on ? 'true' : 'false');
     });
   }

@@ -804,7 +804,12 @@ body:not([data-spotify='embed']) .embed-host {
   max-height: 440px;
   overflow: auto;
   padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
 }
+.music-list::-webkit-scrollbar { width: 8px; }
+.music-list::-webkit-scrollbar-track { background: transparent; }
+.music-list::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
 .song-row {
   display: flex;
   align-items: center;
@@ -820,7 +825,11 @@ body:not([data-spotify='embed']) .embed-host {
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 .song-row:hover { border-color: var(--acc); }
-.song-row.on { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc) inset; }
+.song-row.playing {
+  border-color: var(--acc);
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--acc) inset;
+}
 .song-num {
   flex: 0 0 22px;
   width: 22px;
@@ -828,7 +837,8 @@ body:not([data-spotify='embed']) .embed-host {
   color: var(--mute);
   font-size: 13px;
 }
-.song-row.on .song-num { color: var(--acc); font-weight: 700; }
+.song-row.playing .song-num { color: var(--acc); font-weight: 700; }
+.song-row.playing .song-info strong { color: var(--acc); }
 .song-art {
   flex: 0 0 52px;
   width: 52px;
@@ -865,7 +875,7 @@ body:not([data-spotify='embed']) .embed-host {
   color: var(--mute);
   font-size: 13px;
 }
-.song-row:hover .song-play, .song-row.on .song-play { color: var(--acc); }
+.song-row:hover .song-play, .song-row.playing .song-play { color: var(--acc); }
 .music-note {
   margin: 10px 0;
   padding: 12px 14px;
