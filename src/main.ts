@@ -32,6 +32,9 @@ app.innerHTML = `
     </div>
     <span id="mpDevice" class="mp-device" hidden></span>
     <button id="mpConnect" class="mp-pill" type="button">Connect Spotify</button>
+    <button id="mpClose" class="mp-close" type="button" aria-label="Hide music player" title="Hide music player">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.3 19.7 2.89 18.3 9.17 12 2.89 5.7 4.3 4.29l6.29 6.3 6.3-6.3z"/></svg>
+    </button>
   </div>
   <p id="mpStatus" class="mp-status" role="status" hidden></p>
   <div class="mp-body">

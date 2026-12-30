@@ -95,6 +95,7 @@ const TRACK_STORE_KEY = 'musicTracks';
 const TRACK_INDEX_KEY = 'musicIndex';
 const MUSIC_KIND_KEY = 'musicKind';
 const STARTER_STORE_KEY = 'starterTracks';
+const PLAYER_OPEN_KEY = 'miniPlayerOpen';
 const STARTER_MAX_AGE = 12 * 3600 * 1000;
 const STARTER_QUERY = 'chill lofi songs';
 // YouTube reports multi-day pseudo-durations for live streams (e.g. 3203:14:33).
@@ -456,6 +457,7 @@ export function initSpotify(): void {
   const nowArt = byId<HTMLImageElement>('mpArt');
   const deviceEl = byId('mpDevice');
   const connectBtn = byId<HTMLButtonElement>('mpConnect');
+  const closeBtn = byId<HTMLButtonElement>('mpClose');
   const statusEl = byId('mpStatus');
 
   const spLive = byId('spLive');
@@ -497,6 +499,8 @@ export function initSpotify(): void {
   let statusSticky = false;
   let statusTimer = 0;
   let dragging = false;
+  const storedPlayerOpen = load<unknown>(PLAYER_OPEN_KEY, null);
+  let playerOpen = storedPlayerOpen === true;
 
   // Live (Spotify account) playback state
   let live: LiveState | null = null;
@@ -688,6 +692,30 @@ export function initSpotify(): void {
     if (ytPlayer) ytPlayer.pauseVideo();
   }
 
+  function isSpotifyRoute(): boolean {
+    return (location.hash.slice(1) || 'home') === 'spotify';
+  }
+
+  function openPlayer(): void {
+    bar.hidden = false;
+    if (playerOpen) return;
+    playerOpen = true;
+    save(PLAYER_OPEN_KEY, true);
+    render();
+  }
+
+  function closePlayer(): void {
+    if (!playerOpen) return;
+    playerOpen = false;
+    save(PLAYER_OPEN_KEY, false);
+    bar.hidden = true;
+    // Stop audio started inside MindDesk so it does not keep playing invisibly.
+    if (computedMode() === 'embed') {
+      pauseEmbed();
+      render();
+    }
+  }
+
   function renderSpotifyCard(): void {
     const connected = !!auth;
     spLive.dataset.state = connected ? 'on' : 'off';
@@ -722,6 +750,7 @@ export function initSpotify(): void {
 
   function render(): void {
     const m = computedMode();
+    bar.hidden = !playerOpen;
     bar.dataset.mode = m;
     if (body.dataset.spotify !== m) body.dataset.spotify = m;
     statusEl.textContent = statusMsg;
@@ -1152,6 +1181,7 @@ export function initSpotify(): void {
       kind === 'track' || kind === 'episode'
         ? { uris: [`spotify:${kind}:${id}`] }
         : { context_uri: `spotify:${kind}:${id}` };
+    openPlayer();
     pauseEmbed();
     try {
       const r = await apiFetch('/me/player/play', { method: 'PUT', body: JSON.stringify(payload) });
@@ -1910,6 +1940,7 @@ export function initSpotify(): void {
   async function goTo(target: number, autoplay: boolean): Promise<void> {
     const item = queue[target];
     if (!item) return;
+    if (autoplay) openPlayer();
     index = target;
     embedLoaded = true;
     duration = 0;
@@ -1996,6 +2027,10 @@ export function initSpotify(): void {
   }
 
   // --- Bar controls ---
+  closeBtn.onclick = () => {
+    closePlayer();
+  };
+
   playBtn.onclick = () => {
     const m = computedMode();
     if (m === 'live' && live) {
@@ -2373,8 +2408,18 @@ export function initSpotify(): void {
     }
   }, 250);
 
+  window.addEventListener('hashchange', () => {
+    if (isSpotifyRoute()) openPlayer();
+  });
+
   async function boot(): Promise<void> {
     const restoredYoutube = restoreSavedMusic();
+    // First-ever visit straight to the Spotify page reveals the player; an
+    // explicit close is remembered even when refreshing on that page.
+    if (isSpotifyRoute() && storedPlayerOpen === null) {
+      playerOpen = true;
+      save(PLAYER_OPEN_KEY, true);
+    }
     render();
     if (!clientId && !auth && !spSetup.open) spSetup.open = true;
     await handleRedirect();
