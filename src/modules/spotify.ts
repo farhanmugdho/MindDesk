@@ -93,7 +93,14 @@ const MAX_QUEUE = 30;
 const TRACK_STORE_KEY = 'musicTracks';
 const TRACK_INDEX_KEY = 'musicIndex';
 const MUSIC_KIND_KEY = 'musicKind';
-const STARTER_QUERY = 'lofi study';
+const STARTER_QUERY = 'chill lofi songs';
+// YouTube reports multi-day pseudo-durations for live streams (e.g. 3203:14:33).
+const LIVE_MS = 48 * 3600 * 1000;
+const LIVE_TITLE_RE = /\bradio\b|24\/7|livestream|live\s+stream/i;
+
+function isLiveDuration(ms: number): boolean {
+  return ms >= LIVE_MS;
+}
 
 function normalizeTrack(raw: unknown): YtTrack | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -579,12 +586,13 @@ export function initSpotify(): void {
   function renderTimeline(pos: number, total: number): void {
     const safeTotal = Math.max(0, total);
     const safePos = safeTotal > 0 ? Math.min(safeTotal, Math.max(0, pos)) : 0;
-    durTime.textContent = fmt(safeTotal);
-    curTime.textContent = fmt(safePos);
-    const ratio = safeTotal > 0 ? safePos / safeTotal : 0;
+    const liveNow = isLiveDuration(safeTotal);
+    durTime.textContent = liveNow ? 'LIVE' : fmt(safeTotal);
+    curTime.textContent = liveNow ? 'LIVE' : fmt(safePos);
+    const ratio = liveNow ? 1 : safeTotal > 0 ? safePos / safeTotal : 0;
     seek.value = String(Math.round(ratio * 1000));
     seek.style.setProperty('--fill', `${(ratio * 100).toFixed(2)}%`);
-    seek.setAttribute('aria-valuetext', `${fmt(safePos)} of ${fmt(safeTotal)}`);
+    seek.setAttribute('aria-valuetext', liveNow ? 'Live stream' : `${fmt(safePos)} of ${fmt(safeTotal)}`);
   }
 
   function livePosition(): number {
@@ -708,7 +716,7 @@ export function initSpotify(): void {
       nextBtn.title = canNext ? 'Next' : 'Open another song or link, or turn on repeat';
       prevBtn.disabled = false;
       prevBtn.title = 'Previous / restart';
-      seek.disabled = duration <= 0;
+      seek.disabled = duration <= 0 || isLiveDuration(duration);
       if (!dragging) renderTimeline(embedPosition(), duration);
     } else if (m === 'idle') {
       if (liveBlocked) setNowDom('Spotify blocked the request', 'See the message below — check Premium, or press Play for free music', '');
@@ -1402,14 +1410,17 @@ export function initSpotify(): void {
     clearSticky();
     setStatus('Loading a free lo-fi study mix…', false, 12000);
     try {
-      const results = await fetchMusic(STARTER_QUERY);
+      const fetched = await fetchMusic(STARTER_QUERY);
       if (token !== starterToken) return;
-      if (results.length === 0) throw new Error('No songs found');
+      if (fetched.length === 0) throw new Error('No songs found');
       if (auth && live?.isPlaying) {
         starterLoading = false;
         setStatus('', false);
         return;
       }
+      // Prefer regular songs over live radio streams for the one-click starter mix.
+      const songs = fetched.filter((t) => !LIVE_TITLE_RE.test(t.title));
+      const results = songs.length > 0 ? songs : fetched;
       queue.length = 0;
       for (const t of results) queue.push({ kind: 'youtube', track: t });
       repeat = true;
@@ -1888,6 +1899,7 @@ export function initSpotify(): void {
       }
       return;
     }
+    if (isLiveDuration(duration)) return;
     const current = currentItem();
     if (isYoutubeItem(current) && ytPlayer && duration > 0) {
       const seconds = Math.max(0, Math.floor((duration / 1000) * ratio));
