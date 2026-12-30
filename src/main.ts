@@ -141,9 +141,11 @@ app.innerHTML = `
         <summary>One-time connection setup</summary>
         <ol>
           <li>Open the <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">Spotify Developer Dashboard</a>, log in, press <b>Create app</b> and choose <b>Web API</b>.</li>
-          <li>In the app settings, add this exact <b>Redirect URI</b>: <span class="sp-uri"><code id="spRedirect"></code><button id="spCopyUri" type="button">Copy</button></span></li>
-          <li>Save the app, open it, copy its <b>Client ID</b>, paste it below and press <b>Connect</b>.</li>
+          <li>Open your app's <b>Settings</b>, press <b>Add</b> under <b>Redirect URIs</b>, and paste this exact value (including the trailing <code>/</code>): <span class="sp-uri"><code id="spRedirect"></code><button id="spCopyUri" type="button">Copy</button></span></li>
+          <li>Press <b>Save</b>. The Redirect URI must match character-for-character and belong to the same app as the Client ID below — a preview URL or <code>localhost</code> needs its own entry.</li>
+          <li>Copy that app's <b>Client ID</b>, paste it below and press <b>Connect</b>.</li>
         </ol>
+        <p class="sp-note"><b>Seeing “redirect_uri: Not matching configuration”?</b> Add the Redirect URI above to the same Spotify app that owns your Client ID, then press Connect again. Check the domain (<code>www</code> vs no <code>www</code>), <code>https</code>, and the trailing <code>/</code>.</p>
         <div class="sp-setup-row">
           <input id="spClientId" placeholder="Spotify Client ID" autocomplete="off" spellcheck="false" />
           <button id="spConnect" type="button">Connect</button>

@@ -54,8 +54,10 @@ The bar under the cover photo mirrors and controls the Spotify app/device you ar
 One-time setup (done in the app, stored in this browser's localStorage):
 
 1. Open the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), log in and create an app (choose **Web API**).
-2. In the app settings add the exact **Redirect URI** shown on MindDesk's Spotify page (for production: `https://minddesk-ten.vercel.app/`).
+2. Open the app's **Settings**, press **Add** under **Redirect URIs**, and paste the exact **Redirect URI** shown on MindDesk's Spotify page (for production: `https://minddesk-ten.vercel.app/`). Press **Save**.
 3. Copy the app's **Client ID**, paste it into the Spotify page on MindDesk and press **Connect**, then approve access with your Spotify account.
+
+> **`redirect_uri: Not matching configuration`?** Spotify rejects the sign-in before MindDesk can handle it. Add the exact URL shown on MindDesk's Spotify page (including `https://` and the trailing `/`) to the **same Spotify app that owns the Client ID you pasted**, then press **Connect** again. If you use `localhost`, a Vercel preview URL, or `www`, that exact address must be added as its own Redirect URI.
 
 Notes:
 - Playback **control** (pause, play, next, previous, seek, shuffle, repeat) requires a Spotify Premium account and an active Spotify device; reading what is playing works for the connected account. Spotify's error message is shown in the bar if control is refused.

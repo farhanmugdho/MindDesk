@@ -739,6 +739,24 @@ body:not([data-spotify='embed']) .embed-host {
 .sp-setup-row input { flex: 1 1 240px; min-width: 0; }
 .sp-setup-row button { flex: 0 0 auto; font-weight: 700; }
 .sp-setup > small { display: block; line-height: 1.4; margin-top: 4px; }
+.sp-note {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--acc);
+  border-radius: 10px;
+  color: var(--mute);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.sp-note b { color: var(--ink); }
+.sp-note code {
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 12px;
+}
 .sp-msg {
   max-width: 860px;
   margin: 0 0 14px;

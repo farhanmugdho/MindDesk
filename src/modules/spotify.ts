@@ -400,7 +400,11 @@ export function initSpotify(): void {
   const TOKEN_RE = /\/me\/player(?:\/|$)/;
 
   function redirectUri(): string {
-    return `${location.origin}${location.pathname}`;
+    // Keep the OAuth callback on the clean app root. If the page was opened via
+    // /index.html, using location.pathname verbatim would send Spotify a
+    // different redirect_uri than the root URL users register in the dashboard.
+    const path = location.pathname.replace(/\/index\.html?$/i, '/');
+    return `${location.origin}${path}`;
   }
 
   function computedMode(): BarMode {
@@ -985,11 +989,21 @@ export function initSpotify(): void {
     if (pending?.returnHash && location.hash !== pending.returnHash) location.hash = pending.returnHash;
     clearPending();
     if (error) {
-      setStatus(error === 'access_denied' ? 'Spotify connection was cancelled.' : `Spotify sign-in failed (${error}).`, false, 9000);
+      setStatus(
+        error === 'access_denied'
+          ? 'Spotify connection was cancelled.'
+          : `Spotify sign-in failed (${error}). Make sure ${redirectUri()} is saved under Redirect URIs in the same Spotify app that owns your Client ID, then press Connect again.`,
+        false,
+        12000,
+      );
       return;
     }
     if (!code || !state || !pending || pending.state !== state) {
-      setStatus('Spotify sign-in expired. Press Connect Spotify to try again.', false, 9000);
+      setStatus(
+        `Spotify sign-in expired. Make sure ${redirectUri()} is the Redirect URI saved in your Spotify app, then press Connect Spotify to try again.`,
+        false,
+        12000,
+      );
       return;
     }
     try {
