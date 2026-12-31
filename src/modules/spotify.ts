@@ -50,6 +50,7 @@ interface YTPlayer {
   getCurrentTime(): number;
   getDuration(): number;
   getPlayerState?(): number;
+  getVideoData?(): { video_id?: string } | undefined;
   destroy(): void;
 }
 
@@ -177,6 +178,13 @@ const WAVE = [
 
 type BarMode = 'connect' | 'idle' | 'live' | 'embed';
 type RepeatMode = 'off' | 'context' | 'track';
+type QueueRepeat = 'off' | 'all' | 'one';
+
+function parseQueueRepeat(raw: unknown): QueueRepeat {
+  if (raw === true || raw === 'all' || raw === 'context') return 'all';
+  if (raw === 'one' || raw === 'track') return 'one';
+  return 'off';
+}
 
 interface StoredAuth {
   accessToken: string;
@@ -537,6 +545,7 @@ export function initSpotify(): void {
   let ytCreating: Promise<YTPlayer> | null = null;
   let ytCuedId = '';
   let ytErrorGuard = '';
+  let autoSkips = 0;
   let ytWantPlay = false;
   let ytStartingAt = 0;
   // ytArmed becomes true only once the currently requested video has actually
@@ -550,9 +559,12 @@ export function initSpotify(): void {
   let position = 0;
   let embedPosAt = performance.now();
   let paused = true;
+  // True only when the user pressed Pause / closed the player, so the end-of-song
+  // safety net never advances a track the user intentionally paused near the end.
+  let userPaused = false;
   let endHandled = false;
   let shuffle = load<boolean>('spotifyShuffle', false) === true;
-  let repeat = load<boolean>('spotifyRepeat', false) === true;
+  let repeat: QueueRepeat = parseQueueRepeat(load<unknown>('spotifyRepeat', 'off'));
   let nowKey = '';
   let nowSeq = 0;
   let embedNow = { title: 'Spotify', artist: '', art: '' };
@@ -686,6 +698,7 @@ export function initSpotify(): void {
   }
 
   function pauseEmbed(): void {
+    userPaused = true;
     if (!paused) {
       position = embedPosition();
       embedPosAt = performance.now();
@@ -796,13 +809,10 @@ export function initSpotify(): void {
       shuffleBtn.disabled = collection || queue.length < 2;
       shuffleBtn.setAttribute('aria-pressed', String(shuffle));
       shuffleBtn.title = shuffleBtn.disabled ? 'Search or open 2 or more tracks to shuffle' : 'Shuffle tracks in the queue';
-      repeatBtn.disabled = false;
-      repeatBtn.setAttribute('aria-pressed', String(repeat));
-      repeatBtn.dataset.repeat = repeat ? 'context' : 'off';
-      repeatBtn.title = repeat ? 'Repeat on' : 'Repeat off';
-      const canNext = collection || repeat || (shuffle && queue.length > 1) || index < queue.length - 1;
+      renderQueueRepeat();
+      const canNext = collection || hasNextTrack();
       nextBtn.disabled = !canNext;
-      nextBtn.title = canNext ? 'Next' : 'Open another song or link, or turn on repeat';
+      nextBtn.title = canNext ? 'Next track' : 'No next track in the queue';
       prevBtn.disabled = false;
       prevBtn.title = 'Previous / restart';
       seek.disabled = duration <= 0 || isLiveDuration(duration);
@@ -817,10 +827,7 @@ export function initSpotify(): void {
       nextBtn.disabled = true;
       shuffleBtn.disabled = true;
       shuffleBtn.setAttribute('aria-pressed', String(shuffle));
-      repeatBtn.disabled = false;
-      repeatBtn.setAttribute('aria-pressed', String(repeat));
-      repeatBtn.dataset.repeat = repeat ? 'context' : 'off';
-      repeatBtn.title = repeat ? 'Repeat on' : 'Repeat off';
+      renderQueueRepeat();
       seek.disabled = true;
       if (!dragging) renderTimeline(0, 0);
     } else {
@@ -831,10 +838,7 @@ export function initSpotify(): void {
       nextBtn.disabled = true;
       shuffleBtn.disabled = true;
       shuffleBtn.setAttribute('aria-pressed', String(shuffle));
-      repeatBtn.disabled = false;
-      repeatBtn.setAttribute('aria-pressed', String(repeat));
-      repeatBtn.dataset.repeat = repeat ? 'context' : 'off';
-      repeatBtn.title = repeat ? 'Repeat on' : 'Repeat off';
+      renderQueueRepeat();
       seek.disabled = true;
       if (!dragging) renderTimeline(0, 0);
     }
@@ -843,7 +847,21 @@ export function initSpotify(): void {
     bar.classList.toggle('playing', playingNow);
     playBtn.setAttribute('aria-label', playingNow ? 'Pause' : 'Play');
     playBtn.title = playingNow ? 'Pause' : noItem ? 'Play a free lo-fi study mix' : 'Play';
+    renderQueuePanel();
     renderSpotifyCard();
+  }
+
+  function renderQueueRepeat(): void {
+    repeatBtn.disabled = false;
+    repeatBtn.setAttribute('aria-pressed', String(repeat !== 'off'));
+    repeatBtn.dataset.repeat = repeat === 'all' ? 'context' : repeat === 'one' ? 'one' : 'off';
+    repeatBtn.setAttribute('aria-label', repeat === 'one' ? 'Repeat one' : repeat === 'all' ? 'Repeat all' : 'Repeat off');
+    repeatBtn.title =
+      repeat === 'one'
+        ? 'Repeat one — replay this song'
+        : repeat === 'all'
+          ? 'Repeat all — loop the queue'
+          : 'Repeat off';
   }
 
   // --- Token handling ---
@@ -1317,6 +1335,7 @@ export function initSpotify(): void {
 
   // --- In-page embed fallback (Spotify links + free music search) ---
   const musicResults = byId<HTMLDivElement>('musicResults');
+  const queuePanel = byId<HTMLDivElement>('spQueue');
   const spotifyHolder = byId('player');
   const ytHolder = byId('ytPlayer');
 
@@ -1362,6 +1381,129 @@ export function initSpotify(): void {
     });
   }
 
+  let queuePanelKey = '';
+
+  /** Spotify-style queue: shows the current song and what plays next, one by one. */
+  function renderQueuePanel(): void {
+    const youtubeRows: Array<{ track: YtTrack; at: number }> = [];
+    queue.forEach((it, at) => {
+      if (it.kind === 'youtube') youtubeRows.push({ track: it.track, at });
+    });
+    const visible = computedMode() !== 'live' && youtubeRows.length > 0;
+    if (!visible) {
+      queuePanel.hidden = true;
+      if (queuePanelKey !== '') {
+        queuePanelKey = '';
+        queuePanel.replaceChildren();
+      }
+      return;
+    }
+    const key = [index, repeat, shuffle ? 's' : 'n', paused ? 'p' : 'r', youtubeRows.map(({ track }) => track.id).join(',')].join('|');
+    if (key === queuePanelKey) return;
+    queuePanelKey = key;
+    queuePanel.hidden = false;
+    queuePanel.replaceChildren();
+
+    const card = document.createElement('section');
+    card.className = 'sp-queue-card';
+    card.setAttribute('aria-label', 'Play queue');
+
+    const head = document.createElement('div');
+    head.className = 'sp-queue-head';
+    const copy = document.createElement('div');
+    copy.className = 'sp-queue-copy';
+    const heading = document.createElement('strong');
+    heading.textContent = 'Play queue';
+    const hint = document.createElement('small');
+    hint.textContent =
+      repeat === 'one'
+        ? 'Repeat one is on — this song will replay until you switch it off.'
+        : shuffle
+          ? 'Shuffle is on — songs play one by one in random order.'
+          : 'Songs play one by one — the next result starts automatically.';
+    copy.append(heading, hint);
+    const nextTrackBtn = document.createElement('button');
+    nextTrackBtn.type = 'button';
+    nextTrackBtn.className = 'sp-next-btn';
+    nextTrackBtn.textContent = 'Next track ▸';
+    const canSkip = hasNextTrack();
+    nextTrackBtn.disabled = !canSkip;
+    nextTrackBtn.title = canSkip ? 'Play the next track now' : 'No next track in the queue';
+    nextTrackBtn.onclick = () => {
+      autoSkips = 0;
+      skipNextTrack();
+    };
+    head.append(copy, nextTrackBtn);
+
+    let upNextAt = -1;
+    if (!shuffle && repeat !== 'one') {
+      for (let step = 1; step < queue.length; step++) {
+        const pick = (index + step) % queue.length;
+        const it = queue[pick];
+        if (it.kind === 'youtube' && !ytFailed.has(it.track.id)) {
+          upNextAt = pick;
+          break;
+        }
+      }
+    }
+
+    const list = document.createElement('ol');
+    list.className = 'sp-queue-list';
+    for (const { track, at } of youtubeRows) {
+      const li = document.createElement('li');
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'song-row queue-row';
+      const current = at === index;
+      row.classList.toggle('playing', current);
+      row.setAttribute('aria-current', current ? 'true' : 'false');
+      row.title = current ? `Restart ${track.title}` : `Play ${track.title}`;
+
+      const num = document.createElement('span');
+      num.className = 'song-num';
+      num.textContent = String(at + 1);
+
+      const img = document.createElement('img');
+      img.className = 'song-art';
+      img.src = track.thumb || `https://i.ytimg.com/vi/${track.id}/mqdefault.jpg`;
+      img.alt = '';
+      img.loading = 'lazy';
+      img.addEventListener(
+        'error',
+        () => {
+          img.src = `https://i.ytimg.com/vi/${track.id}/mqdefault.jpg`;
+        },
+        { once: true },
+      );
+
+      const info = document.createElement('span');
+      info.className = 'song-info';
+      const title = document.createElement('strong');
+      title.textContent = track.title;
+      const meta = document.createElement('small');
+      meta.textContent = [track.channel, track.duration].filter(Boolean).join(' · ');
+      info.append(title, meta);
+
+      const state = document.createElement('span');
+      state.className = 'queue-state';
+      if (current) state.textContent = paused ? 'Paused' : 'Now playing';
+      else if (at === upNextAt) state.textContent = 'Up next';
+      else state.textContent = '▶';
+
+      row.append(num, img, info, state);
+      row.onclick = () => {
+        autoSkips = 0;
+        void goTo(at, true).catch(() => {
+          setStatus('Could not play that song right now. Try another result.', false, 8000);
+        });
+      };
+      li.append(row);
+      list.append(li);
+    }
+    card.append(head, list);
+    queuePanel.append(card);
+  }
+
   function renderSearchResults(results: YtTrack[], query: string): void {
     musicResults.replaceChildren();
     const head = document.createElement('div');
@@ -1370,7 +1512,7 @@ export function initSpotify(): void {
     heading.textContent = `Results for “${query}”`;
     const hint = document.createElement('small');
     hint.textContent = results.length
-      ? `${results.length} songs · pick any song — the list keeps playing non-stop`
+      ? `${results.length} songs · pick any song — they play one by one automatically`
       : 'No songs found. Try a different spelling or add the singer name.';
     head.append(heading, hint);
     musicResults.append(head);
@@ -1540,8 +1682,9 @@ export function initSpotify(): void {
     clearSticky();
     queue.length = 0;
     for (const t of base) queue.push({ kind: 'youtube', track: t });
-    repeat = true;
-    save('spotifyRepeat', true);
+    repeat = 'all';
+    save('spotifyRepeat', repeat);
+    autoSkips = 0;
     setStatus('', false);
     void goTo(startAt, true).catch(() => {
       setStatus('Could not start playback right now. Check your connection and try again.', false, 8000);
@@ -1572,8 +1715,9 @@ export function initSpotify(): void {
       ytFailed.clear();
       queue.length = 0;
       for (const t of results) queue.push({ kind: 'youtube', track: t });
-      repeat = true;
-      save('spotifyRepeat', true);
+      repeat = 'all';
+      save('spotifyRepeat', repeat);
+      autoSkips = 0;
       starterLoading = false;
       await goTo(0, true);
       if (token === starterToken) setStatus('', false);
@@ -1617,9 +1761,11 @@ export function initSpotify(): void {
     ytFailed.clear();
     queue.length = 0;
     for (const t of searchResults) queue.push({ kind: 'youtube', track: t });
-    // Search results behave like a radio queue: keep going non-stop until Repeat is turned off.
-    repeat = true;
-    save('spotifyRepeat', true);
+    // Search results behave like a playlist: play one by one and loop the whole
+    // list when Repeat all is on. Repeat one must be chosen explicitly.
+    repeat = 'all';
+    save('spotifyRepeat', repeat);
+    autoSkips = 0;
     clearSticky();
     void goTo(i, true).catch(() => {
       setStatus('Could not play that song right now. Try another result.', false, 8000);
@@ -1644,28 +1790,92 @@ export function initSpotify(): void {
     }
   }
 
+  /**
+   * Pick the next queue item. The current song is never returned as "next" while
+   * another song exists, so finishing Hum Tum always moves on to a different track.
+   */
   function nextQueueIndex(): number {
     if (queue.length === 0) return -1;
     const current = currentItem();
     if (current?.kind === 'spotify' && isCollection()) return -1;
     const n = queue.length;
+    if (n <= 1) return -1;
     const usable = (pick: number): boolean => {
       const it = queue[pick];
       return !!it && (it.kind !== 'youtube' || !ytFailed.has(it.track.id));
     };
-    if (shuffle && n > 1) {
-      for (let tries = 0; tries < n * 2; tries++) {
-        const pick = Math.floor(Math.random() * n);
-        if (pick !== index && usable(pick)) return pick;
+    const picks: number[] = [];
+    const add = (pick: number): void => {
+      if (pick === index || pick < 0 || pick >= n || picks.includes(pick) || !usable(pick)) return;
+      picks.push(pick);
+    };
+    if (shuffle) {
+      for (let tries = 0; tries < n * 4 && picks.length < n - 1; tries++) {
+        add(Math.floor(Math.random() * n));
+      }
+      if (picks.length === 0) {
+        for (let step = 1; step < n; step++) add((index + step) % n);
+      }
+    } else {
+      for (let pick = index + 1; pick < n; pick++) add(pick);
+    }
+    // If Repeat all is on but every other song was marked failed by a transient
+    // embed error, retry those songs instead of falling back to the current one.
+    if (picks.length === 0 && (repeat === 'all' || shuffle)) {
+      for (let step = 1; step < n; step++) {
+        const pick = (index + step) % n;
+        const it = queue[pick];
+        if (it.kind === 'youtube') ytFailed.delete(it.track.id);
+        if (pick !== index) picks.push(pick);
       }
     }
-    if (index < n - 1) {
-      for (let pick = index + 1; pick < n; pick++) if (usable(pick)) return pick;
-    }
-    if (repeat) {
-      for (let pick = 0; pick < n; pick++) if (usable(pick)) return pick;
+    const allowWrap = repeat === 'all' || shuffle;
+    for (const pick of picks) {
+      if (allowWrap || pick > index) return pick;
     }
     return -1;
+  }
+
+  function hasNextTrack(): boolean {
+    const item = currentItem();
+    if (!item) return false;
+    if (item.kind === 'spotify' && isCollection()) return true;
+    if (queue.length === 0) return false;
+    if (shuffle && queue.length > 1) return true;
+    for (let pick = index + 1; pick < queue.length; pick++) {
+      const it = queue[pick];
+      if (it.kind !== 'youtube' || !ytFailed.has(it.track.id)) return true;
+    }
+    if (repeat === 'all') return queue.length >= 1;
+    return false;
+  }
+
+  /** Manually skip to the next song (Next button / queue panel). */
+  function skipNextTrack(): void {
+    const item = currentItem();
+    if (!item) return;
+    if (item.kind === 'spotify') {
+      if (!controller) return;
+      if (isCollection()) {
+        if (duration > 0) {
+          // Let Spotify advance inside the playlist/album by jumping to the end of this track.
+          controller.seek(Math.max(0, Math.floor(duration / 1000) - 1));
+          controller.play();
+        }
+        return;
+      }
+    }
+    const next = nextQueueIndex();
+    if (next >= 0) {
+      void goTo(next, true).catch(() => {
+        setStatus('Could not play that song right now. Try another result.', false, 8000);
+      });
+      return;
+    }
+    if (repeat === 'all' && queue.length === 1) {
+      if (item.kind === 'youtube') replayYoutubeCurrent();
+      else void goTo(0, true).catch(() => {});
+    }
   }
 
   function armYoutubePlayback(): void {
@@ -1684,6 +1894,12 @@ export function initSpotify(): void {
     ytWantPlay = false;
     ytStartingAt = 0;
     embedPosAt = performance.now();
+    const current = currentItem();
+    if (repeat === 'one' && isYoutubeItem(current)) {
+      // Repeat one: replay only this song, from the beginning.
+      replayYoutubeCurrent();
+      return;
+    }
     const next = nextQueueIndex();
     if (next >= 0) void goTo(next, true).catch(() => {});
     else if (computedMode() === 'embed') render();
@@ -1699,6 +1915,7 @@ export function initSpotify(): void {
       paused = false;
       ytWantPlay = true;
       ytStartingAt = 0;
+      autoSkips = 0;
       armYoutubePlayback();
       embedPosAt = performance.now();
       if (ytPlayer) {
@@ -1759,8 +1976,13 @@ export function initSpotify(): void {
     const wasRequested = ytWantPlay || ytStartingAt > 0 || !paused;
     ytArmed = false;
     ytEndSeenAt = 0;
-    if (ytCuedId) ytFailed.add(ytCuedId);
     const item = currentItem();
+    // A late error event from the song we just left must not mark the newly
+    // selected song as failed (which would skip through the whole queue and
+    // eventually wrap back to the first song).
+    const loadedId = ytPlayer?.getVideoData?.()?.video_id;
+    if (isYoutubeItem(item) && loadedId && loadedId !== item.track.id) return;
+    if (ytCuedId) ytFailed.add(ytCuedId);
     if (!isYoutubeItem(item)) {
       paused = true;
       ytWantPlay = false;
@@ -1784,6 +2006,15 @@ export function initSpotify(): void {
     ytWantPlay = false;
     ytStartingAt = 0;
     embedPosAt = performance.now();
+    autoSkips++;
+    // Do not bounce between the same two songs forever if the embed rejects
+    // every automatic track: stop after trying the whole queue once.
+    if (autoSkips > Math.max(queue.length, 2)) {
+      autoSkips = 0;
+      setStatus('Could not play the next track here — tap a song in the list to try it.', false, 9000);
+      if (computedMode() === 'embed') render();
+      return;
+    }
     const next = nextQueueIndex();
     if (next >= 0) {
       setStatus(`“${item.track.title}” isn't available here — skipping to the next track.`, false, 4000);
@@ -1804,6 +2035,7 @@ export function initSpotify(): void {
     yt.cueVideoById(videoId);
     ytCuedId = videoId;
     paused = true;
+    userPaused = false;
     ytWantPlay = false;
     ytStartingAt = 0;
     ytArmed = false;
@@ -1820,13 +2052,15 @@ export function initSpotify(): void {
     revealYtHolder();
     const track = item.track;
     if (ytCuedId === track.id) {
-      if (yt.getPlayerState?.() === 0) yt.seekTo(0, true);
+      const atEnd = yt.getPlayerState?.() === 0 || (duration > 0 && embedPosition() >= duration - 500);
+      if (atEnd) yt.seekTo(0, true);
       yt.playVideo();
     } else {
       yt.loadVideoById(track.id);
       ytCuedId = track.id;
     }
     paused = false;
+    userPaused = false;
     ytWantPlay = true;
     ytErrorGuard = '';
     ytStartingAt = performance.now();
@@ -1835,6 +2069,31 @@ export function initSpotify(): void {
     ytArmed = false;
     ytEndHandled = false;
     ytEndSeenAt = 0;
+    embedPosAt = performance.now();
+    render();
+  }
+
+  /** Restart the current YouTube track in place (used by Repeat one). */
+  function replayYoutubeCurrent(): void {
+    const yt = ytPlayer;
+    const item = currentItem();
+    if (!yt || !isYoutubeItem(item)) {
+      if (index >= 0) void goTo(index, true).catch(() => {});
+      return;
+    }
+    revealYtHolder();
+    ytCuedId = item.track.id;
+    yt.seekTo(0, true);
+    yt.playVideo();
+    paused = false;
+    userPaused = false;
+    ytWantPlay = true;
+    ytErrorGuard = '';
+    ytStartingAt = performance.now();
+    ytArmed = false;
+    ytEndHandled = false;
+    ytEndSeenAt = 0;
+    position = 0;
     embedPosAt = performance.now();
     render();
   }
@@ -1934,7 +2193,7 @@ export function initSpotify(): void {
         endHandled = true;
         const item = currentItem();
         if (item?.kind === 'spotify' && isCollection()) {
-          if (repeat) replay();
+          if (repeat !== 'off') replay();
         } else {
           const next = nextQueueIndex();
           if (next >= 0) void goTo(next, true).catch(() => {});
@@ -2089,6 +2348,7 @@ export function initSpotify(): void {
         return;
       }
       if (!paused) {
+        userPaused = true;
         ytWantPlay = false;
         ytStartingAt = 0;
         ytPlayer.pauseVideo();
@@ -2102,7 +2362,7 @@ export function initSpotify(): void {
       // instead of replaying the same track forever.
       const ytState = ytPlayer.getPlayerState?.();
       const nearEnd = duration > 0 && embedPosition() >= duration - 500;
-      if (ytState === 0 || (nearEnd && (ytState === 2 || ytState === 3 || ytState === 5))) {
+      if (repeat !== 'one' && (ytState === 0 || (nearEnd && (ytState === 2 || ytState === 3 || ytState === 5)))) {
         const next = nextQueueIndex();
         if (next >= 0) {
           void goTo(next, true).catch(() => {
@@ -2198,30 +2458,8 @@ export function initSpotify(): void {
       void liveControl(() => apiFetch('/me/player/next', { method: 'POST' }));
       return;
     }
-    const item = currentItem();
-    if (!item) return;
-    if (item.kind === 'spotify') {
-      if (!controller) return;
-      if (isCollection()) {
-        if (duration > 0) {
-          // Let Spotify advance inside the playlist/album by jumping to the end of this track.
-          controller.seek(Math.max(0, Math.floor(duration / 1000) - 1));
-          controller.play();
-        }
-        return;
-      }
-    }
-    if (shuffle && queue.length > 1) {
-      let pick = index;
-      while (pick === index) pick = Math.floor(Math.random() * queue.length);
-      void goTo(pick, true).catch(() => {});
-      return;
-    }
-    if (index < queue.length - 1) {
-      void goTo(index + 1, true).catch(() => {});
-      return;
-    }
-    if (repeat) void goTo(0, true).catch(() => {});
+    autoSkips = 0;
+    skipNextTrack();
   };
 
   shuffleBtn.onclick = () => {
@@ -2248,7 +2486,8 @@ export function initSpotify(): void {
       void liveControl(() => apiFetch(`/me/player/repeat?state=${next}`, { method: 'PUT' }));
       return;
     }
-    repeat = !repeat;
+    const order: QueueRepeat[] = ['off', 'all', 'one'];
+    repeat = order[(order.indexOf(repeat) + 1) % order.length];
     save('spotifyRepeat', repeat);
     render();
   };
@@ -2456,11 +2695,13 @@ export function initSpotify(): void {
             embedPosAt = performance.now();
           }
         }
-        // Safety net if ENDED is never delivered or the embed pauses at the
-        // very end: keep the queue moving, but wait long enough to tell a real
-        // stop apart from a one-frame transient at the start of the next track.
-        if (ytArmed && !ytEndHandled) {
-          const atEnd = duration > 1000 && position >= duration - 400;
+        // Safety net if ENDED is never delivered or the embed pauses just
+        // before the reported duration at the very end: keep the queue moving,
+        // but wait long enough to tell a real stop apart from a one-frame
+        // transient (buffering, seeking or the start of the next track).
+        if (ytArmed && !ytEndHandled && !userPaused) {
+          const slack = Math.min(2500, Math.max(1200, duration * 0.01));
+          const atEnd = duration > 1000 && position >= duration - slack;
           if (pState === 0 || atEnd) {
             if (!ytEndSeenAt) ytEndSeenAt = performance.now();
             const wait = pState === 0 ? 120 : 900;

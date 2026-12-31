@@ -133,7 +133,7 @@ app.innerHTML = `
     <p><small>Search and play songs free inside MindDesk — or connect a Spotify Premium account to mirror and control your Spotify app.</small></p>
     <div class="sp-search-head">
       <h3>Search &amp; play</h3>
-      <small>Type any song, artist or album — no Spotify Premium or login needed. Pick a result and songs keep playing non-stop while you use MindDesk.</small>
+      <small>Type any song, artist or album — no Spotify Premium or login needed. Pick a result and the queue plays one song after another while you use MindDesk.</small>
     </div>
     <form id="qf" class="row"><input id="sq" placeholder="Search songs, e.g. Hum Tum" autocomplete="off" /><button id="spSearchBtn" type="submit">Search</button></form>
     <div class="row">
@@ -142,6 +142,7 @@ app.innerHTML = `
       <button class="chip sp-chip" type="button" data-q="focus music">Focus</button>
       <button class="chip sp-chip" type="button" data-q="nature sounds">Nature sounds</button>
     </div>
+    <div id="spQueue" class="sp-queue" hidden></div>
     <div id="musicResults" class="music-results" role="list" hidden></div>
     <p id="spMsg" class="sp-msg" role="status" hidden></p>
     <div id="spLive" class="sp-live" data-state="off">

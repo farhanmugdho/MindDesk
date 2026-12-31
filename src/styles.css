@@ -637,7 +637,8 @@ body:not([data-spotify='embed']) .embed-host {
   font: 700 8px/1.1 system-ui, sans-serif;
   pointer-events: none;
 }
-.mp-btn[data-repeat='track'] .mp-one { display: block; }
+.mp-btn[data-repeat='track'] .mp-one,
+.mp-btn[data-repeat='one'] .mp-one { display: block; }
 .mp-play {
   width: 50px;
   height: 50px;
@@ -892,6 +893,80 @@ body:not([data-spotify='embed']) .embed-host {
   font-size: 13px;
 }
 .song-row:hover .song-play, .song-row.playing .song-play { color: var(--acc); }
+
+/* Spotify-style play queue */
+.sp-queue {
+  max-width: 860px;
+  margin: 14px 0 16px;
+}
+.sp-queue-card {
+  padding: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.sp-queue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.sp-queue-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sp-queue-copy strong { font-size: 15px; }
+.sp-queue-copy small { color: var(--mute); line-height: 1.35; }
+.sp-next-btn {
+  flex: 0 0 auto;
+  padding: 8px 15px;
+  border-radius: 999px;
+  border-color: transparent;
+  background: var(--acc);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.sp-next-btn:hover:not(:disabled) { filter: brightness(1.08); }
+.sp-next-btn:disabled { opacity: 0.35; cursor: default; }
+.sp-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 320px;
+  margin: 0;
+  padding: 0 4px 0 0;
+  overflow: auto;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.sp-queue-list::-webkit-scrollbar { width: 8px; }
+.sp-queue-list::-webkit-scrollbar-track { background: transparent; }
+.sp-queue-list::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+.sp-queue-list li { display: block; }
+.queue-row { background: var(--bg); }
+.queue-state {
+  flex: 0 0 auto;
+  max-width: 96px;
+  color: var(--acc);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.queue-row:not(.playing) .queue-state { color: var(--mute); font-weight: 600; }
+@media (max-width: 600px) {
+  .sp-queue-card { padding: 12px; }
+  .sp-queue-head { align-items: stretch; }
+  .sp-next-btn { width: 100%; align-self: stretch; }
+  .queue-state { max-width: 74px; font-size: 11px; }
+}
 .music-note {
   margin: 10px 0;
   padding: 12px 14px;
