@@ -539,7 +539,12 @@ export function initSpotify(): void {
   let ytErrorGuard = '';
   let ytWantPlay = false;
   let ytStartingAt = 0;
+  // ytArmed becomes true only once the currently requested video has actually
+  // started (BUFFERING/PLAYING). It keeps a stale ENDED state from the previous
+  // video from skipping past the newly loaded track while it is still loading.
+  let ytArmed = false;
   let ytEndHandled = false;
+  let ytEndSeenAt = 0;
   const ytFailed = new Set<string>();
   let duration = 0;
   let position = 0;
@@ -1663,6 +1668,27 @@ export function initSpotify(): void {
     return -1;
   }
 
+  function armYoutubePlayback(): void {
+    if (ytArmed) return;
+    ytArmed = true;
+    ytEndHandled = false;
+    ytEndSeenAt = 0;
+  }
+
+  /** Move to the next queue item after the current YouTube track ends. */
+  function handleYoutubeEnd(): void {
+    if (ytEndHandled) return;
+    ytEndHandled = true;
+    ytEndSeenAt = 0;
+    paused = true;
+    ytWantPlay = false;
+    ytStartingAt = 0;
+    embedPosAt = performance.now();
+    const next = nextQueueIndex();
+    if (next >= 0) void goTo(next, true).catch(() => {});
+    else if (computedMode() === 'embed') render();
+  }
+
   function onYtState(state: number): void {
     const YT = window.YT;
     if (!YT) return;
@@ -1673,6 +1699,7 @@ export function initSpotify(): void {
       paused = false;
       ytWantPlay = true;
       ytStartingAt = 0;
+      armYoutubePlayback();
       embedPosAt = performance.now();
       if (ytPlayer) {
         const d = ytPlayer.getDuration();
@@ -1692,6 +1719,7 @@ export function initSpotify(): void {
       paused = false;
       ytWantPlay = true;
       ytStartingAt = 0;
+      armYoutubePlayback();
       embedPosAt = performance.now();
       if (computedMode() === 'embed') render();
     } else if (state === S.PAUSED) {
@@ -1704,15 +1732,10 @@ export function initSpotify(): void {
       embedPosAt = performance.now();
       if (computedMode() === 'embed') render();
     } else if (state === S.ENDED) {
-      paused = true;
-      ytWantPlay = false;
-      ytStartingAt = 0;
-      embedPosAt = performance.now();
-      if (ytEndHandled) return;
-      ytEndHandled = true;
-      const next = nextQueueIndex();
-      if (next >= 0) void goTo(next, true).catch(() => {});
-      else if (computedMode() === 'embed') render();
+      // Ignore end states from a video that was already replaced, or when the
+      // currently loaded track has not begun yet.
+      if (!ytArmed) return;
+      handleYoutubeEnd();
     }
   }
 
@@ -1721,6 +1744,8 @@ export function initSpotify(): void {
     paused = true;
     ytWantPlay = false;
     ytStartingAt = 0;
+    ytArmed = false;
+    ytEndSeenAt = 0;
     if (ytPlayer) {
       const c = ytPlayer.getCurrentTime();
       if (Number.isFinite(c) && c >= 0) position = c * 1000;
@@ -1732,6 +1757,8 @@ export function initSpotify(): void {
 
   function onYtError(): void {
     const wasRequested = ytWantPlay || ytStartingAt > 0 || !paused;
+    ytArmed = false;
+    ytEndSeenAt = 0;
     if (ytCuedId) ytFailed.add(ytCuedId);
     const item = currentItem();
     if (!isYoutubeItem(item)) {
@@ -1779,6 +1806,9 @@ export function initSpotify(): void {
     paused = true;
     ytWantPlay = false;
     ytStartingAt = 0;
+    ytArmed = false;
+    ytEndHandled = false;
+    ytEndSeenAt = 0;
     duration = 0;
     position = 0;
     embedPosAt = performance.now();
@@ -1800,7 +1830,11 @@ export function initSpotify(): void {
     ytWantPlay = true;
     ytErrorGuard = '';
     ytStartingAt = performance.now();
+    // Wait for this video's own BUFFERING/PLAYING state before accepting end
+    // events, so an old ENDED state cannot skip the newly requested song.
+    ytArmed = false;
     ytEndHandled = false;
+    ytEndSeenAt = 0;
     embedPosAt = performance.now();
     render();
   }
@@ -1950,7 +1984,9 @@ export function initSpotify(): void {
     ytWantPlay = false;
     ytStartingAt = 0;
     endHandled = false;
+    ytArmed = false;
     ytEndHandled = false;
+    ytEndSeenAt = 0;
     dragging = false;
     render();
 
@@ -2060,6 +2096,20 @@ export function initSpotify(): void {
         embedPosAt = performance.now();
         render();
         return;
+      }
+      // If the track already reached its end (even if the embed missed sending
+      // its ENDED event), Play should move on to the next song in the queue
+      // instead of replaying the same track forever.
+      const ytState = ytPlayer.getPlayerState?.();
+      const nearEnd = duration > 0 && embedPosition() >= duration - 500;
+      if (ytState === 0 || (nearEnd && (ytState === 2 || ytState === 3 || ytState === 5))) {
+        const next = nextQueueIndex();
+        if (next >= 0) {
+          void goTo(next, true).catch(() => {
+            setStatus('Could not start playback right now. Check your connection and try again.', false, 8000);
+          });
+          return;
+        }
       }
       if (ytFailed.has(item.track.id)) {
         const next = nextQueueIndex();
@@ -2391,17 +2441,36 @@ export function initSpotify(): void {
       }
       let ended = false;
       if (isYoutubeItem(currentItem()) && ytPlayer) {
-        const d = ytPlayer.getDuration();
-        if (Number.isFinite(d) && d > 0) duration = d * 1000;
-        const c = ytPlayer.getCurrentTime();
-        if (Number.isFinite(c) && c >= 0) {
-          position = c * 1000;
-          embedPosAt = performance.now();
+        const pState = ytPlayer.getPlayerState?.();
+        // A video that is playing but never sent BUFFERING/PLAYING can still be
+        // armed here once it is demonstrably running.
+        if (!ytArmed && pState === 1 && (ytWantPlay || !paused)) armYoutubePlayback();
+        // Never read duration/time from a stale ENDED state while the next
+        // track is still loading: getDuration() can still return the old value.
+        if (ytArmed || pState === 1 || pState === 3 || pState === 2) {
+          const d = ytPlayer.getDuration();
+          if (Number.isFinite(d) && d > 0) duration = d * 1000;
+          const c = ytPlayer.getCurrentTime();
+          if (Number.isFinite(c) && c >= 0) {
+            position = c * 1000;
+            embedPosAt = performance.now();
+          }
         }
-        // Safety net in case the ENDED state event is missed: keep the queue moving.
-        if (!paused && !ytEndHandled && duration > 0 && ytPlayer.getPlayerState?.() === 0) {
-          ended = true;
-          onYtState(0);
+        // Safety net if ENDED is never delivered or the embed pauses at the
+        // very end: keep the queue moving, but wait long enough to tell a real
+        // stop apart from a one-frame transient at the start of the next track.
+        if (ytArmed && !ytEndHandled) {
+          const atEnd = duration > 1000 && position >= duration - 400;
+          if (pState === 0 || atEnd) {
+            if (!ytEndSeenAt) ytEndSeenAt = performance.now();
+            const wait = pState === 0 ? 120 : 900;
+            if (performance.now() - ytEndSeenAt >= wait) {
+              ended = true;
+              handleYoutubeEnd();
+            }
+          } else {
+            ytEndSeenAt = 0;
+          }
         }
       }
       if (!ended && duration > 0) renderTimeline(embedPosition(), duration);
