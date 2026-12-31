@@ -186,6 +186,30 @@ function parseQueueRepeat(raw: unknown): QueueRepeat {
   return 'off';
 }
 
+function normalizeTitle(value: string): string {
+  return value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+/** Turn YouTube Music's "Song  Artist & Singer" subtitle into a clean artist name. */
+function cleanArtistName(raw: string): string {
+  // YouTube Music sends "Song • Artist & Singer" or "Video • Artist • 11M views".
+  // Split on those separators, but leave a plain channel name like "Artist A" intact.
+  const parts = raw
+    .split(/[\u0000-\u001f\u007f\u2022\u00b7|]/)
+    .map((s) => s.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  let value = parts[0] || '';
+  if (/^(?:song|video|episode|album|single|podcast|artist)$/i.test(value) && parts[1]) value = parts[1];
+  value = value.replace(/\s+-\s+topic$/i, '').trim();
+  if (value.length > 80 || /\bviews?$/i.test(value)) return '';
+  return value;
+}
+
 interface StoredAuth {
   accessToken: string;
   refreshToken: string;
@@ -577,6 +601,12 @@ export function initSpotify(): void {
   let starterTracks: YtTrack[] = initialStarter.tracks;
   const starterCacheFresh = initialStarter.fresh;
   let starterPrefetching = false;
+  let radioTask: { key: string; promise: Promise<number>; done: boolean } | null = null;
+  let radioLoading = false;
+  let queueGeneration = 0;
+  // Bumped whenever the user picks/starts something, so a slow background
+  // request can never move playback after the user has taken over.
+  let advanceSeq = 0;
 
   const TOKEN_RE = /\/me\/player(?:\/|$)/;
 
@@ -690,11 +720,14 @@ export function initSpotify(): void {
     return item?.kind === 'youtube';
   }
 
+  function isCollectionUrl(url: string): boolean {
+    const kind = kindOf(url);
+    return kind !== 'track' && kind !== 'episode';
+  }
+
   function isCollection(): boolean {
     const item = currentItem();
-    if (!item || item.kind !== 'spotify') return false;
-    const kind = kindOf(item.url);
-    return kind !== 'track' && kind !== 'episode';
+    return !!item && item.kind === 'spotify' && isCollectionUrl(item.url);
   }
 
   function pauseEmbed(): void {
@@ -762,7 +795,7 @@ export function initSpotify(): void {
     sfBtn.textContent = sfConnected ? 'Play on Spotify' : 'Load player';
     sfHint.textContent = sfConnected
       ? 'Paste a playlist, album or track link to start it on your active Spotify device.'
-      : 'Paste a song or playlist link, press Load player, and the mini player follows you across every page.';
+      : 'Paste a Spotify track, playlist or album link, press Load player: a single track gets related songs automatically, and the mini player follows you across every page.';
     su.placeholder = sfConnected ? 'Paste a link to play it on your Spotify app' : 'Paste a Spotify playlist, album, or track link';
   }
 
@@ -810,9 +843,11 @@ export function initSpotify(): void {
       shuffleBtn.setAttribute('aria-pressed', String(shuffle));
       shuffleBtn.title = shuffleBtn.disabled ? 'Search or open 2 or more tracks to shuffle' : 'Shuffle tracks in the queue';
       renderQueueRepeat();
-      const canNext = collection || hasNextTrack();
+      // Next is always available while a free track is loaded: if the queue has
+      // run out, pressing Next finds more songs like the current one (radio).
+      const canNext = !!currentItem();
       nextBtn.disabled = !canNext;
-      nextBtn.title = canNext ? 'Next track' : 'No next track in the queue';
+      nextBtn.title = canNext ? 'Next track' : 'No track loaded';
       prevBtn.disabled = false;
       prevBtn.title = 'Previous / restart';
       seek.disabled = duration <= 0 || isLiveDuration(duration);
@@ -1360,12 +1395,20 @@ export function initSpotify(): void {
     if (!url) return;
     const meta = await fetchMeta(url);
     if (seq !== nowSeq || !meta) return;
+    // A slow Spotify metadata response must never replace a YouTube track that
+    // started playing in the meantime.
+    const cur = currentItem();
+    if (cur && cur.kind !== 'spotify') return;
     embedNow = { title: meta.title, artist: meta.artist || kindLabel(url), art: meta.art };
     if (computedMode() === 'embed') render();
   }
 
   function showPlayingUri(uri: unknown): void {
     if (typeof uri !== 'string') return;
+    // The pausing Spotify iframe keeps reporting its old URI while a free
+    // YouTube track is playing; ignore it so it cannot overwrite the song title.
+    const item = currentItem();
+    if (!item || item.kind !== 'spotify') return;
     const m = uri.match(/^spotify:(track|episode):([A-Za-z0-9]+)$/);
     if (!m) return;
     void showNow(`uri:${uri}`, `https://open.spotify.com/${m[1]}/${m[2]}`);
@@ -1385,11 +1428,7 @@ export function initSpotify(): void {
 
   /** Spotify-style queue: shows the current song and what plays next, one by one. */
   function renderQueuePanel(): void {
-    const youtubeRows: Array<{ track: YtTrack; at: number }> = [];
-    queue.forEach((it, at) => {
-      if (it.kind === 'youtube') youtubeRows.push({ track: it.track, at });
-    });
-    const visible = computedMode() !== 'live' && youtubeRows.length > 0;
+    const visible = computedMode() !== 'live' && queue.length > 0 && (computedMode() === 'embed' || currentItem() !== null);
     if (!visible) {
       queuePanel.hidden = true;
       if (queuePanelKey !== '') {
@@ -1398,7 +1437,18 @@ export function initSpotify(): void {
       }
       return;
     }
-    const key = [index, repeat, shuffle ? 's' : 'n', paused ? 'p' : 'r', youtubeRows.map(({ track }) => track.id).join(',')].join('|');
+    const current = currentItem();
+    const key = [
+      index,
+      repeat,
+      shuffle ? 's' : 'n',
+      paused ? 'p' : 'r',
+      radioLoading ? 'l' : 'n',
+      embedNow.title,
+      embedNow.artist,
+      embedNow.art,
+      ...queue.map((it) => (it.kind === 'youtube' ? `y:${it.track.id}` : `s:${it.url}`)),
+    ].join('|');
     if (key === queuePanelKey) return;
     queuePanelKey = key;
     queuePanel.hidden = false;
@@ -1419,78 +1469,106 @@ export function initSpotify(): void {
       repeat === 'one'
         ? 'Repeat one is on — this song will replay until you switch it off.'
         : shuffle
-          ? 'Shuffle is on — songs play one by one in random order.'
-          : 'Songs play one by one — the next result starts automatically.';
+          ? 'Shuffle is on — songs play one by one in random order, with more added automatically.'
+          : 'Songs play one by one — when the list runs out, more related songs are added automatically.';
     copy.append(heading, hint);
     const nextTrackBtn = document.createElement('button');
     nextTrackBtn.type = 'button';
     nextTrackBtn.className = 'sp-next-btn';
-    nextTrackBtn.textContent = 'Next track ▸';
-    const canSkip = hasNextTrack();
-    nextTrackBtn.disabled = !canSkip;
-    nextTrackBtn.title = canSkip ? 'Play the next track now' : 'No next track in the queue';
+    nextTrackBtn.textContent = radioLoading ? 'Finding more songs…' : 'Next track ▸';
+    nextTrackBtn.disabled = !current || radioLoading;
+    nextTrackBtn.title = radioLoading ? 'Finding more songs like this…' : 'Play the next track now';
     nextTrackBtn.onclick = () => {
       autoSkips = 0;
-      skipNextTrack();
+      void skipNextTrack();
     };
     head.append(copy, nextTrackBtn);
 
     let upNextAt = -1;
-    if (!shuffle && repeat !== 'one') {
-      for (let step = 1; step < queue.length; step++) {
-        const pick = (index + step) % queue.length;
+    const currentCollection = current?.kind === 'spotify' && isCollection();
+    if (!shuffle && repeat !== 'one' && !currentCollection) {
+      for (let pick = index + 1; pick < queue.length; pick++) {
         const it = queue[pick];
-        if (it.kind === 'youtube' && !ytFailed.has(it.track.id)) {
-          upNextAt = pick;
-          break;
-        }
+        if (it.kind === 'youtube' && ytFailed.has(it.track.id)) continue;
+        upNextAt = pick;
+        break;
       }
     }
 
     const list = document.createElement('ol');
     list.className = 'sp-queue-list';
-    for (const { track, at } of youtubeRows) {
+    queue.forEach((it, at) => {
+      const isCurrent = at === index;
+      let rowTitle = '';
+      let rowMeta = '';
+      let rowArt = '';
+      if (it.kind === 'youtube') {
+        rowTitle = it.track.title;
+        rowMeta = [it.track.channel, it.track.duration].filter(Boolean).join(' · ');
+        rowArt = it.track.thumb || `https://i.ytimg.com/vi/${it.track.id}/mqdefault.jpg`;
+      } else {
+        const label = kindLabel(it.url);
+        const cached = metaCache.get(it.url);
+        const metaTitle = isCurrent ? (embedNow.title !== 'Spotify' ? embedNow.title : '') : cached?.title || '';
+        const metaArtist = isCurrent ? embedNow.artist : cached?.artist || '';
+        const metaArt = isCurrent ? embedNow.art : cached?.art || '';
+        rowTitle = metaTitle || label || 'Spotify track';
+        rowMeta = metaArtist || it.url.replace(/^https?:\/\/(?:open\.)?spotify\.com\//i, '');
+        rowArt = metaArt;
+      }
+
       const li = document.createElement('li');
       const row = document.createElement('button');
       row.type = 'button';
       row.className = 'song-row queue-row';
-      const current = at === index;
-      row.classList.toggle('playing', current);
-      row.setAttribute('aria-current', current ? 'true' : 'false');
-      row.title = current ? `Restart ${track.title}` : `Play ${track.title}`;
+      row.classList.toggle('playing', isCurrent);
+      row.setAttribute('aria-current', isCurrent ? 'true' : 'false');
+      row.title = isCurrent ? `Restart ${rowTitle}` : `Play ${rowTitle}`;
 
       const num = document.createElement('span');
       num.className = 'song-num';
       num.textContent = String(at + 1);
 
-      const img = document.createElement('img');
-      img.className = 'song-art';
-      img.src = track.thumb || `https://i.ytimg.com/vi/${track.id}/mqdefault.jpg`;
-      img.alt = '';
-      img.loading = 'lazy';
-      img.addEventListener(
-        'error',
-        () => {
-          img.src = `https://i.ytimg.com/vi/${track.id}/mqdefault.jpg`;
-        },
-        { once: true },
-      );
+      let art: HTMLElement;
+      if (rowArt) {
+        const img = document.createElement('img');
+        img.className = 'song-art';
+        img.src = rowArt;
+        img.alt = '';
+        img.loading = 'lazy';
+        if (it.kind === 'youtube') {
+          img.addEventListener(
+            'error',
+            () => {
+              img.src = `https://i.ytimg.com/vi/${it.track.id}/mqdefault.jpg`;
+            },
+            { once: true },
+          );
+        }
+        art = img;
+      } else {
+        const fallback = document.createElement('span');
+        fallback.className = 'song-art queue-art-fallback';
+        fallback.textContent = '♪';
+        fallback.setAttribute('aria-hidden', 'true');
+        art = fallback;
+      }
 
       const info = document.createElement('span');
       info.className = 'song-info';
       const title = document.createElement('strong');
-      title.textContent = track.title;
+      title.textContent = rowTitle;
       const meta = document.createElement('small');
-      meta.textContent = [track.channel, track.duration].filter(Boolean).join(' · ');
+      meta.textContent = rowMeta;
       info.append(title, meta);
 
       const state = document.createElement('span');
       state.className = 'queue-state';
-      if (current) state.textContent = paused ? 'Paused' : 'Now playing';
+      if (isCurrent) state.textContent = paused ? 'Paused' : 'Now playing';
       else if (at === upNextAt) state.textContent = 'Up next';
       else state.textContent = '▶';
 
-      row.append(num, img, info, state);
+      row.append(num, art, info, state);
       row.onclick = () => {
         autoSkips = 0;
         void goTo(at, true).catch(() => {
@@ -1499,7 +1577,7 @@ export function initSpotify(): void {
       };
       li.append(row);
       list.append(li);
-    }
+    });
     card.append(head, list);
     queuePanel.append(card);
   }
@@ -1680,6 +1758,7 @@ export function initSpotify(): void {
     }
     cancelStarter();
     clearSticky();
+    queueGeneration++;
     queue.length = 0;
     for (const t of base) queue.push({ kind: 'youtube', track: t });
     repeat = 'all';
@@ -1713,6 +1792,7 @@ export function initSpotify(): void {
       starterTracks = results;
       save(STARTER_STORE_KEY, { at: Date.now(), tracks: results });
       ytFailed.clear();
+      queueGeneration++;
       queue.length = 0;
       for (const t of results) queue.push({ kind: 'youtube', track: t });
       repeat = 'all';
@@ -1759,10 +1839,11 @@ export function initSpotify(): void {
     if (!track) return;
     cancelStarter();
     ytFailed.clear();
+    queueGeneration++;
     queue.length = 0;
     for (const t of searchResults) queue.push({ kind: 'youtube', track: t });
-    // Search results behave like a playlist: play one by one and loop the whole
-    // list when Repeat all is on. Repeat one must be chosen explicitly.
+    // Search results behave like a playlist: play one by one, then continue with
+    // related songs. Repeat one must be chosen explicitly.
     repeat = 'all';
     save('spotifyRepeat', repeat);
     autoSkips = 0;
@@ -1790,92 +1871,303 @@ export function initSpotify(): void {
     }
   }
 
+  function buildRadioQueries(title: string, artist: string): string[] {
+    const queries: string[] = [];
+    const cleanArtist = cleanArtistName(artist);
+    const cleanTitle = title
+      .replace(/[\u0000-\u001f\u007f]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const genericArtist = /^(youtube|youtube music|spotify|various artists|topic|music|songs|unknown)$/i;
+    if (cleanArtist && !genericArtist.test(cleanArtist)) {
+      queries.push(`${cleanArtist} songs`);
+      queries.push(`${cleanArtist} hits`);
+    }
+    if (cleanTitle) {
+      queries.push(`${cleanTitle} songs`);
+      queries.push(`songs like ${cleanTitle}`);
+    }
+    return [...new Set(queries)].slice(0, 3);
+  }
+
+  function radioKeyFor(item: EmbedItem): string {
+    return item.kind === 'youtube' ? `yt:${item.track.id}` : `sp:${item.url}`;
+  }
+
+  /**
+   * Ask the free search endpoint for songs related to the current track. This is
+   * what keeps playback going past the end of a short result list or a single
+   * pasted Spotify link, instead of looping that one song forever.
+   */
+  async function fetchRadioFor(
+    item: EmbedItem,
+    task: { key: string; promise: Promise<number> },
+    generation: number,
+  ): Promise<YtTrack[]> {
+    let title = '';
+    let artist = '';
+    if (item.kind === 'youtube') {
+      title = item.track.title;
+      artist = item.track.channel;
+    } else {
+      if (isCollectionUrl(item.url)) return [];
+      const needsMeta = !embedNow.title || embedNow.title === 'Spotify' || !embedNow.artist;
+      if (needsMeta) {
+        const meta = await fetchMeta(item.url);
+        if (radioTask !== task || queueGeneration !== generation) return [];
+        if (meta && currentItem() === item) {
+          embedNow = {
+            title: meta.title,
+            artist: meta.artist || kindLabel(item.url),
+            art: meta.art || embedNow.art,
+          };
+          if (computedMode() === 'embed') render();
+        }
+      }
+      if (radioTask !== task || queueGeneration !== generation) return [];
+      if (embedNow.title && embedNow.title !== 'Spotify') {
+        title = embedNow.title;
+        artist = embedNow.artist;
+      }
+    }
+    if (!title) return [];
+    const queries = buildRadioQueries(title, artist);
+    if (queries.length === 0) return [];
+
+    const existingIds = new Set<string>();
+    const existingTitles = new Set<string>();
+    for (const it of queue) {
+      if (it.kind !== 'youtube') continue;
+      existingIds.add(it.track.id);
+      const norm = normalizeTitle(it.track.title);
+      if (norm) existingTitles.add(norm);
+    }
+    const seedTitle = normalizeTitle(title);
+    if (seedTitle) existingTitles.add(seedTitle);
+
+    const accepted: YtTrack[] = [];
+    for (const query of queries) {
+      if (radioTask !== task || queueGeneration !== generation) return [];
+      let candidates: YtTrack[] = [];
+      try {
+        candidates = await fetchMusic(query);
+      } catch {
+        continue;
+      }
+      if (radioTask !== task || queueGeneration !== generation) return [];
+      for (const track of candidates) {
+        if (existingIds.has(track.id)) continue;
+        if (LIVE_TITLE_RE.test(track.title)) continue;
+        const norm = normalizeTitle(track.title);
+        if (norm && existingTitles.has(norm)) continue;
+        existingIds.add(track.id);
+        if (norm) existingTitles.add(norm);
+        accepted.push(track);
+      }
+      if (accepted.length >= 3) break;
+    }
+    return accepted;
+  }
+
+  function appendRadioTracks(tracks: YtTrack[]): number {
+    let added = 0;
+    for (const track of tracks) {
+      if (queue.length >= MAX_QUEUE) {
+        // Keep a rolling window: drop the oldest played song, never the current one.
+        if (index <= 0) break;
+        queue.shift();
+        index--;
+      }
+      queue.push({ kind: 'youtube', track });
+      added++;
+    }
+    if (added > 0) {
+      if (isYoutubeItem(currentItem())) saveYoutubeQueue();
+      if (computedMode() === 'embed') render();
+    }
+    return added;
+  }
+
+  /** Add related songs to the end of the queue (shared by prefetch and Next). */
+  async function ensureRadioQueue(): Promise<number> {
+    const item = currentItem();
+    if (!item || computedMode() === 'live') return 0;
+    if (item.kind === 'spotify' && isCollectionUrl(item.url)) return 0;
+    const key = radioKeyFor(item);
+    if (radioTask?.key === key && !radioTask.done) return radioTask.promise;
+    const generation = queueGeneration;
+    const task = { key, promise: Promise.resolve(0), done: false };
+    // Publish the task before starting it: fetchRadioFor may check radioTask
+    // synchronously before its first await.
+    radioTask = task;
+    radioLoading = true;
+    if (computedMode() === 'embed') render();
+    task.promise = (async () => {
+      try {
+        const tracks = await fetchRadioFor(item, task, generation);
+        if (radioTask !== task || queueGeneration !== generation) return 0;
+        if (tracks.length === 0) return 0;
+        return appendRadioTracks(tracks);
+      } catch {
+        return 0;
+      } finally {
+        task.done = true;
+        if (radioTask === task) {
+          radioLoading = false;
+          if (computedMode() === 'embed') render();
+          // If the listener skipped to another song while this request was in
+          // flight, start that song's related list now.
+          const cur = currentItem();
+          if (cur && radioKeyFor(cur) !== key) maybePrefetchRadio();
+        }
+      }
+    })();
+    return task.promise;
+  }
+
+  function nextUsableAhead(): number {
+    let count = 0;
+    for (let pick = index + 1; pick < queue.length; pick++) {
+      const it = queue[pick];
+      if (it.kind !== 'youtube' || !ytFailed.has(it.track.id)) count++;
+    }
+    return count;
+  }
+
+  /** Start loading related songs before the current list runs out. */
+  function maybePrefetchRadio(): void {
+    if (computedMode() !== 'embed' || repeat === 'one') return;
+    const item = currentItem();
+    if (!item || (item.kind === 'spotify' && isCollectionUrl(item.url))) return;
+    const key = radioKeyFor(item);
+    // Already fetched (or currently fetching) related songs for this exact track.
+    if (radioTask?.key === key) return;
+    if (radioLoading) return;
+    const left = shuffle ? queue.length - 1 : nextUsableAhead();
+    if (left > 2) return;
+    void ensureRadioQueue().catch(() => {});
+  }
+
   /**
    * Pick the next queue item. The current song is never returned as "next" while
    * another song exists, so finishing Hum Tum always moves on to a different track.
+   * allowWrap=false asks only for a forward pick (shuffle may still pick any other
+   * queued track), which lets the caller fetch radio songs before looping.
    */
-  function nextQueueIndex(): number {
+  function nextQueueIndex(allowWrap = true): number {
     if (queue.length === 0) return -1;
     const current = currentItem();
-    if (current?.kind === 'spotify' && isCollection()) return -1;
+    if (current?.kind === 'spotify' && isCollectionUrl(current.url)) return -1;
     const n = queue.length;
     if (n <= 1) return -1;
     const usable = (pick: number): boolean => {
       const it = queue[pick];
       return !!it && (it.kind !== 'youtube' || !ytFailed.has(it.track.id));
     };
-    const picks: number[] = [];
-    const add = (pick: number): void => {
-      if (pick === index || pick < 0 || pick >= n || picks.includes(pick) || !usable(pick)) return;
-      picks.push(pick);
-    };
-    if (shuffle) {
-      for (let tries = 0; tries < n * 4 && picks.length < n - 1; tries++) {
-        add(Math.floor(Math.random() * n));
-      }
-      if (picks.length === 0) {
-        for (let step = 1; step < n; step++) add((index + step) % n);
-      }
-    } else {
-      for (let pick = index + 1; pick < n; pick++) add(pick);
-    }
-    // If Repeat all is on but every other song was marked failed by a transient
-    // embed error, retry those songs instead of falling back to the current one.
-    if (picks.length === 0 && (repeat === 'all' || shuffle)) {
-      for (let step = 1; step < n; step++) {
-        const pick = (index + step) % n;
+    const retryOthers = (): number[] => {
+      const all: number[] = [];
+      for (let pick = 0; pick < n; pick++) {
+        if (pick === index) continue;
         const it = queue[pick];
         if (it.kind === 'youtube') ytFailed.delete(it.track.id);
-        if (pick !== index) picks.push(pick);
+        all.push(pick);
       }
+      return all;
+    };
+    if (shuffle) {
+      const pool: number[] = [];
+      for (let pick = 0; pick < n; pick++) {
+        if (pick !== index && usable(pick)) pool.push(pick);
+      }
+      // If every other song was marked failed by a transient embed error, retry
+      // those songs instead of falling back to repeating the current one.
+      if (pool.length === 0) pool.push(...retryOthers());
+      if (pool.length === 0) return -1;
+      return pool[Math.floor(Math.random() * pool.length)];
     }
-    const allowWrap = repeat === 'all' || shuffle;
-    for (const pick of picks) {
-      if (allowWrap || pick > index) return pick;
+    for (let pick = index + 1; pick < n; pick++) {
+      if (usable(pick)) return pick;
+    }
+    if (!allowWrap || repeat !== 'all') return -1;
+    // Repeat all: wrap around the queue, but never pick the current song.
+    for (let pick = 0; pick < index; pick++) {
+      if (usable(pick)) return pick;
+    }
+    // If every other song was marked failed by a transient embed error, retry
+    // them instead of falling back to the current song.
+    for (const pick of retryOthers()) {
+      if (pick < index) return pick;
     }
     return -1;
   }
 
-  function hasNextTrack(): boolean {
-    const item = currentItem();
-    if (!item) return false;
-    if (item.kind === 'spotify' && isCollection()) return true;
-    if (queue.length === 0) return false;
-    if (shuffle && queue.length > 1) return true;
-    for (let pick = index + 1; pick < queue.length; pick++) {
-      const it = queue[pick];
-      if (it.kind !== 'youtube' || !ytFailed.has(it.track.id)) return true;
+  /** Find the next song, fetching related tracks first if the queue has run out. */
+  async function nextTrackIndex(finished: EmbedItem, allowWrap: boolean): Promise<number> {
+    if (!shuffle) {
+      let next = nextQueueIndex(false);
+      if (next >= 0) return next;
+      await ensureRadioQueue();
+      if (currentItem() !== finished) return -1;
+      next = nextQueueIndex(false);
+      if (next < 0 && allowWrap) next = nextQueueIndex(true);
+      return next;
     }
-    if (repeat === 'all') return queue.length >= 1;
-    return false;
+    let next = nextQueueIndex(allowWrap);
+    if (next >= 0) return next;
+    await ensureRadioQueue();
+    if (currentItem() !== finished) return -1;
+    return nextQueueIndex(allowWrap);
+  }
+
+  /** Move on after a song finishes naturally. */
+  async function advanceAfterEnd(finished: EmbedItem): Promise<void> {
+    const seq = ++advanceSeq;
+    const next = await nextTrackIndex(finished, true);
+    if (seq !== advanceSeq || currentItem() !== finished) return;
+    if (next >= 0) {
+      void goTo(next, true).catch(() => {
+        setStatus('Could not play the next song right now. Try another result.', false, 8000);
+      });
+      return;
+    }
+    setStatus('No more songs found right now. Search for another song to keep listening.', false, 7000);
+    if (computedMode() === 'embed') render();
   }
 
   /** Manually skip to the next song (Next button / queue panel). */
-  function skipNextTrack(): void {
+  async function skipNextTrack(): Promise<void> {
     const item = currentItem();
     if (!item) return;
-    if (item.kind === 'spotify') {
+    if (item.kind === 'spotify' && isCollectionUrl(item.url)) {
       if (!controller) return;
-      if (isCollection()) {
-        if (duration > 0) {
-          // Let Spotify advance inside the playlist/album by jumping to the end of this track.
-          controller.seek(Math.max(0, Math.floor(duration / 1000) - 1));
-          controller.play();
-        }
-        return;
+      if (duration > 0) {
+        // Let Spotify advance inside the playlist/album by jumping to the end of this track.
+        controller.seek(Math.max(0, Math.floor(duration / 1000) - 1));
+        controller.play();
       }
+      return;
     }
-    const next = nextQueueIndex();
+    const seq = ++advanceSeq;
+    let searchedForMore = false;
+    let next = nextQueueIndex(false);
+    if (next < 0) {
+      searchedForMore = true;
+      setStatus('Finding more songs like this…', false, 15000);
+      await ensureRadioQueue();
+      if (seq !== advanceSeq || currentItem() !== item) return;
+      next = nextQueueIndex(false);
+      if (next < 0) next = nextQueueIndex(true);
+    }
+    if (seq !== advanceSeq || currentItem() !== item) return;
     if (next >= 0) {
+      if (searchedForMore) setStatus('', false);
       void goTo(next, true).catch(() => {
         setStatus('Could not play that song right now. Try another result.', false, 8000);
       });
       return;
     }
-    if (repeat === 'all' && queue.length === 1) {
-      if (item.kind === 'youtube') replayYoutubeCurrent();
-      else void goTo(0, true).catch(() => {});
-    }
+    setStatus('No more songs found right now. Search for another song to keep listening.', false, 7000);
+    if (computedMode() === 'embed') render();
   }
 
   function armYoutubePlayback(): void {
@@ -1894,15 +2186,17 @@ export function initSpotify(): void {
     ytWantPlay = false;
     ytStartingAt = 0;
     embedPosAt = performance.now();
-    const current = currentItem();
-    if (repeat === 'one' && isYoutubeItem(current)) {
+    const finished = currentItem();
+    if (repeat === 'one' && isYoutubeItem(finished)) {
       // Repeat one: replay only this song, from the beginning.
       replayYoutubeCurrent();
       return;
     }
-    const next = nextQueueIndex();
-    if (next >= 0) void goTo(next, true).catch(() => {});
-    else if (computedMode() === 'embed') render();
+    if (!finished) {
+      if (computedMode() === 'embed') render();
+      return;
+    }
+    void advanceAfterEnd(finished);
   }
 
   function onYtState(state: number): void {
@@ -2015,13 +2309,28 @@ export function initSpotify(): void {
       if (computedMode() === 'embed') render();
       return;
     }
-    const next = nextQueueIndex();
+    const seq = ++advanceSeq;
+    void skipAfterYoutubeError(item, seq);
+  }
+
+  async function skipAfterYoutubeError(
+    item: { kind: 'youtube'; track: YtTrack },
+    seq: number,
+  ): Promise<void> {
+    let next = nextQueueIndex(false);
+    if (next < 0) {
+      await ensureRadioQueue();
+      if (seq !== advanceSeq || currentItem() !== item) return;
+      next = nextQueueIndex(false);
+      if (next < 0) next = nextQueueIndex(true);
+    }
+    if (seq !== advanceSeq || currentItem() !== item) return;
     if (next >= 0) {
       setStatus(`“${item.track.title}” isn't available here — skipping to the next track.`, false, 4000);
       void goTo(next, true).catch(() => {});
       return;
     }
-    setStatus('This track could not be played here. Open the Spotify page and search for another song.', false, 9000);
+    setStatus('This track could not be played here. Search for another song to keep listening.', false, 9000);
     if (computedMode() === 'embed') render();
   }
 
@@ -2081,6 +2390,7 @@ export function initSpotify(): void {
       if (index >= 0) void goTo(index, true).catch(() => {});
       return;
     }
+    advanceSeq++;
     revealYtHolder();
     ytCuedId = item.track.id;
     yt.seekTo(0, true);
@@ -2192,11 +2502,10 @@ export function initSpotify(): void {
       if (!wasPaused && paused && atEnd && !endHandled) {
         endHandled = true;
         const item = currentItem();
-        if (item?.kind === 'spotify' && isCollection()) {
+        if (item?.kind === 'spotify' && isCollectionUrl(item.url)) {
           if (repeat !== 'off') replay();
-        } else {
-          const next = nextQueueIndex();
-          if (next >= 0) void goTo(next, true).catch(() => {});
+        } else if (item) {
+          void advanceAfterEnd(item);
         }
       }
       if (computedMode() === 'embed') render();
@@ -2234,6 +2543,7 @@ export function initSpotify(): void {
     const item = queue[target];
     if (!item) return;
     if (autoplay) openPlayer();
+    advanceSeq++;
     index = target;
     embedLoaded = true;
     duration = 0;
@@ -2261,7 +2571,9 @@ export function initSpotify(): void {
       ytHolder.hidden = true;
       spotifyHolder.hidden = false;
       if (ytPlayer) ytPlayer.pauseVideo();
-      void showNow(`url:${url}`, url, { title: 'Spotify', artist: kindLabel(url) });
+      void showNow(`url:${url}`, url, { title: 'Spotify', artist: kindLabel(url) }).then(() => {
+        if (currentItem() === item) maybePrefetchRadio();
+      });
       const ctrl = await ensureController(url);
       if (controllerUrl !== url) {
         controllerUrl = url;
@@ -2284,6 +2596,7 @@ export function initSpotify(): void {
     };
     saveYoutubeQueue();
     render();
+    maybePrefetchRadio();
     if (ytPlayer) {
       // Already warmed: call play/cue directly so playback happens inside the
       // click gesture (required by mobile Safari and strict autoplay policies).
@@ -2339,6 +2652,7 @@ export function initSpotify(): void {
       void liveControl(() => apiFetch(target, { method: 'PUT' }));
       return;
     }
+    advanceSeq++;
     const item = currentItem();
     if (isYoutubeItem(item)) {
       if (!ytPlayer) {
@@ -2363,23 +2677,12 @@ export function initSpotify(): void {
       const ytState = ytPlayer.getPlayerState?.();
       const nearEnd = duration > 0 && embedPosition() >= duration - 500;
       if (repeat !== 'one' && (ytState === 0 || (nearEnd && (ytState === 2 || ytState === 3 || ytState === 5)))) {
-        const next = nextQueueIndex();
-        if (next >= 0) {
-          void goTo(next, true).catch(() => {
-            setStatus('Could not start playback right now. Check your connection and try again.', false, 8000);
-          });
-          return;
-        }
+        void skipNextTrack();
+        return;
       }
       if (ytFailed.has(item.track.id)) {
-        const next = nextQueueIndex();
-        if (next >= 0) {
-          void goTo(next, true).catch(() => {
-            setStatus('Could not start playback right now. Check your connection and try again.', false, 8000);
-          });
-          return;
-        }
-        ytFailed.delete(item.track.id);
+        void skipNextTrack();
+        return;
       }
       // Synchronous call inside the click gesture: starts/loads immediately.
       playYoutubeNow(item);
@@ -2412,6 +2715,7 @@ export function initSpotify(): void {
       }
       return;
     }
+    advanceSeq++;
     const item = currentItem();
     if (!item) return;
     if (item.kind === 'youtube') {
@@ -2459,7 +2763,7 @@ export function initSpotify(): void {
       return;
     }
     autoSkips = 0;
-    skipNextTrack();
+    void skipNextTrack();
   };
 
   shuffleBtn.onclick = () => {
@@ -2517,6 +2821,7 @@ export function initSpotify(): void {
       return;
     }
     if (isLiveDuration(duration)) return;
+    advanceSeq++;
     const current = currentItem();
     if (isYoutubeItem(current) && ytPlayer && duration > 0) {
       const seconds = Math.max(0, Math.floor((duration / 1000) * ratio));
@@ -2613,6 +2918,7 @@ export function initSpotify(): void {
       void playOnSpotify(url);
       return;
     }
+    queueGeneration++;
     if (queue.some((it) => it.kind === 'youtube')) queue.length = 0;
     let target = queue.findIndex((it) => it.kind === 'spotify' && it.url === url);
     if (target === -1) {
@@ -2750,6 +3056,8 @@ export function initSpotify(): void {
         i = queue.length - 1;
       }
       void goTo(i, false).catch(() => {});
+    } else if (restoredYoutube) {
+      maybePrefetchRadio();
     }
   }
 

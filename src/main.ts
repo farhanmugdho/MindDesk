@@ -133,7 +133,7 @@ app.innerHTML = `
     <p><small>Search and play songs free inside MindDesk — or connect a Spotify Premium account to mirror and control your Spotify app.</small></p>
     <div class="sp-search-head">
       <h3>Search &amp; play</h3>
-      <small>Type any song, artist or album — no Spotify Premium or login needed. Pick a result and the queue plays one song after another while you use MindDesk.</small>
+      <small>Type any song, artist or album - no Spotify Premium or login needed. Pick a result and the queue plays one song after another, adding related songs automatically when the list runs out.</small>
     </div>
     <form id="qf" class="row"><input id="sq" placeholder="Search songs, e.g. Hum Tum" autocomplete="off" /><button id="spSearchBtn" type="submit">Search</button></form>
     <div class="row">
