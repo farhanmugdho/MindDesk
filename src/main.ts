@@ -174,11 +174,10 @@ app.innerHTML = `
   <section id="slides" class="page" hidden>
     <a class="back" href="#home">← Back</a>
     <h2>Classroom Slides</h2>
-    <button id="addSlides" class="add-square" type="button">+Add</button>
-    <a class="classroom-bar" href="https://classroom.google.com/" target="_blank" rel="noopener noreferrer">
-      <span>Classroom</span>
-      <span class="classroom-bar-arrow" aria-hidden="true">?</span>
-    </a>
+    <div class="slides-actions">
+      <button id="addSlides" class="add-square" type="button">+Add</button>
+      <a class="add-square classroom-link" href="https://classroom.google.com/" target="_blank" rel="noopener noreferrer">Classroom</a>
+    </div>
     <input id="add" type="file" accept=".pdf,.pptx,.txt" multiple hidden />
     <ul id="files"></ul>
   </section>
