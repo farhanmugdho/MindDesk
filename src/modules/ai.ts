@@ -76,7 +76,7 @@ function wrapLines(text: string, maxChars = 92): string[] {
 function makeSimplePdf(title: string, body: string): Blob {
   const lines = wrapLines(body, 92);
   const pages: string[][] = [];
-  const linesPerPage = 48;
+  const linesPerPage = 46;
   for (let i = 0; i < lines.length; i += linesPerPage) pages.push(lines.slice(i, i + linesPerPage));
   if (!pages.length) pages.push(['(No content)']);
   const objects: string[] = [];
@@ -84,31 +84,47 @@ function makeSimplePdf(title: string, body: string): Blob {
   const fontObj = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
   const contentObjNums: number[] = [];
   const pageObjNums: number[] = [];
+
+  const safeTitle = escapePdfText(cleanText(title).slice(0, 120)) || 'Easy Summary';
   pages.forEach((pageLines, pageIndex) => {
-    const parts: string[] = ['BT', '/F1 11 Tf', '50 790 Td', '14 TL'];
+    const parts: string[] = ['BT', '1 0 0 1 50 790 Tm', '14 TL', '/F1 11 Tf'];
     if (pageIndex === 0) {
-      parts.push('/F1 16 Tf', `(${escapePdfText(title.slice(0, 120))}) Tj`, '0 -24 Td', '/F1 10 Tf', `(${escapePdfText('Easy summary PDF - made by MindDesk')}) Tj`, '0 -20 Td', '/F1 11 Tf');
+      parts.push('/F1 16 Tf', `(${safeTitle}) Tj`, '0 -24 Td', '/F1 10 Tf', `(${escapePdfText('Easy summary PDF - made by MindDesk')}) Tj`, '0 -22 Td', '/F1 11 Tf');
     } else {
-      parts.push('/F1 10 Tf', `(${escapePdfText(title.slice(0, 100) + ' (cont.)')}) Tj`, '0 -20 Td', '/F1 11 Tf');
+      parts.push('/F1 10 Tf', `(${safeTitle} (cont.)) Tj`, '0 -20 Td', '/F1 11 Tf');
     }
-    for (const line of pageLines) { if (line === '') parts.push('0 -8 Td'); else { parts.push(`(${escapePdfText(line)}) Tj`, 'T*'); } }
+    for (const line of pageLines) {
+      const safe = escapePdfText(line);
+      if (safe === '') { parts.push('0 -8 Td'); }
+      else { parts.push(`(${safe}) Tj`, 'T*'); }
+    }
     parts.push('ET');
     const stream = parts.join('\n');
-    contentObjNums.push(add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`));
+    const len = new TextEncoder().encode(stream).length;
+    contentObjNums.push(add(`<< /Length ${len} >>\nstream\n${stream}\nendstream`));
     pageObjNums.push(0);
   });
+
   const pagesObjNum = objects.length + pages.length + 1;
-  pages.forEach((_, i) => { pageObjNums[i] = add(`<< /Type /Page /Parent ${pagesObjNum} 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 ${fontObj} 0 R >> >> /Contents ${contentObjNums[i]} 0 R >>`); });
+  pages.forEach((_, i) => {
+    pageObjNums[i] = add(`<< /Type /Page /Parent ${pagesObjNum} 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 ${fontObj} 0 R >> >> /Contents ${contentObjNums[i]} 0 R >>`);
+  });
   const kids = pageObjNums.map((n) => `${n} 0 R`).join(' ');
   const pagesObj = add(`<< /Type /Pages /Kids [${kids}] /Count ${pageObjNums.length} >>`);
   const catalogObj = add(`<< /Type /Catalog /Pages ${pagesObj} 0 R >>`);
-  let pdf = '%PDF-1.4\n%\xFF\xFF\xFF\xFF\n';
+
+  const enc = new TextEncoder();
+  let pdf = '%PDF-1.4\n';
   const offsets: number[] = [0];
-  for (let i = 0; i < objects.length; i++) { offsets.push(pdf.length); pdf += `${i + 1} 0 obj\n${objects[i]}\nendobj\n`; }
-  const xrefPos = pdf.length;
-  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 0; i < objects.length; i++) {
+    offsets.push(enc.encode(pdf).length);
+    pdf += `${i + 1} 0 obj\n${objects[i]}\nendobj\n`;
+  }
+  const xrefPos = enc.encode(pdf).length;
+  pdf += `xref\n0 ${objects.length + 1}\n`;
+  pdf += '0000000000 65535 f \n';
   for (let i = 1; i < offsets.length; i++) pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
-  pdf += `trailer\n<< /Size ${objects.length + 1} /Root ${catalogObj} 0 R >>\nstartxref\n${xrefPos}\n%%EOF`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root ${catalogObj} 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`;
   return new Blob([pdf], { type: 'application/pdf' });
 }
 
