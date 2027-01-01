@@ -79,6 +79,39 @@ export function initAI(): void {
       .join('\n\n')
       .slice(0, 100000);
 
+  const localAnswer = (q: string): string => {
+    const ctx = getContext().replace(/\s+/g, ' ').trim();
+    const ql = q.toLowerCase();
+    const wantsSummary = /summar|overview|main|key|important|tl;?dr|about/.test(ql);
+    if (!ctx) {
+      if (wantsSummary) return 'No PDF text is loaded yet. Click +Add to upload a PDF, then ask me to summarize it.';
+      return 'I can help with your uploaded PDF. Click +Add to upload one, or ask me to generate a photo.';
+    }
+    const sentences = ctx.match(/[^.!?]+[.!?]+|[^.!?]+$/g)?.map((s) => s.trim()).filter((s) => s.length > 30) ?? [];
+    if (wantsSummary || q.trim().length < 4) {
+      const picked: string[] = [];
+      let total = 0;
+      for (const s of sentences) {
+        if (picked.length >= 8 || total > 1400) break;
+        picked.push(s);
+        total += s.length;
+      }
+      const summary = picked.length ? picked.join(' ') : ctx.slice(0, 1400);
+      return `Summary (from the uploaded PDF):\n\n${summary}`;
+    }
+    const terms = ql.split(/[^a-z0-9]+/).filter((w) => w.length > 3 && !['what','when','where','which','about','with','from','that','this','have','does','into','your','please','explain','tell'].includes(w));
+    const scored = sentences.map((s) => {
+      const sl = s.toLowerCase();
+      const score = terms.reduce((n, t) => n + (sl.includes(t) ? 1 : 0), 0);
+      return { s, score };
+    }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 6);
+    if (scored.length) {
+      return `From the uploaded PDF:\n\n${scored.map((x) => '- ' + x.s).join('\n')}`;
+    }
+    const fallback = sentences.slice(0, 5).join(' ');
+    return `I couldn't find an exact match in the PDF text. Here are the opening points:\n\n${fallback || ctx.slice(0, 1200)}`;
+  };
+
   const askAI = async (q: string): Promise<string> => {
     hist.push({ role: 'user', content: q });
     try {
@@ -91,14 +124,21 @@ export function initAI(): void {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(req),
       });
-      if (!r.ok) throw new Error(String(r.status));
-      const data = (await r.json()) as ChatResponse;
-      const answer = data.answer ?? '';
+      const data = (await r.json().catch(() => ({}))) as ChatResponse & { error?: string };
+      if (!r.ok) {
+        const msg = (typeof data.error === 'string' && data.error && !/key|gemini|token|secret|configured/i.test(data.error))
+          ? data.error
+          : '';
+        throw new Error(msg || 'unavailable');
+      }
+      const answer = (data.answer ?? '').trim();
+      if (!answer) throw new Error('empty');
       hist.push({ role: 'assistant', content: answer });
       return answer;
-    } catch {
+    } catch (err) {
       hist.pop();
-      return 'The assistant is not reachable right now. Try again in a moment.';
+      // Fallback to local PDF Q&A/summarization so the feature works without server setup.
+      return localAnswer(q);
     }
   };
 

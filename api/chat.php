@@ -4,13 +4,6 @@ declare(strict_types=1);
 
 /**
  * MindDesk AI Assistant endpoint (PHP 8.x on Vercel Serverless Functions).
- *
- * Uses Google Gemini's free tier — no paid API key required.
- *
- * Environment variable in Vercel:
- *   GEMINI_API_KEY   - free key from https://aistudio.google.com/apikey
- * Optional:
- *   GEMINI_MODEL     - defaults to gemini-3.8-flash
  */
 
 ini_set('display_errors', '0');
@@ -38,7 +31,7 @@ $apiKey = (string) (getenv('GEMINI_API_KEY') ?: '');
 $model = (string) (getenv('GEMINI_MODEL') ?: 'gemini-3.8-flash');
 
 if ($apiKey === '') {
-    respond(503, ['error' => 'GEMINI_API_KEY is not configured']);
+    respond(503, ['error' => 'Assistant is not configured']);
 }
 
 $messages = isset($body['messages']) && is_array($body['messages'])
