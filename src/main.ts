@@ -191,15 +191,15 @@ app.innerHTML = `
   </section>
 
   <section id="ai" class="page" hidden>
-    <a class="back" href="#home">← Back</a>
+    <a class="back" href="#home">&#8592; Back</a>
     <h2>AI Assistant</h2>
+    <p><small>Upload a PDF to summarize it, ask questions, or ask me to generate a photo.</small></p>
     <button id="addAI" class="add-square" type="button">+Add</button>
     <input id="aiFile" type="file" accept="application/pdf,.pdf" multiple hidden />
     <ul id="aiFiles"></ul>
-    <div id="aiChat" hidden>
-      <div class="row"><select id="ctx" aria-label="Slide to use"></select></div>
-      <div id="chat"><p><small>Ask me anything about the PDF I just reviewed.</small></p></div>
-      <form id="cf" class="row"><input id="ci" placeholder="Ask about your topic" required /><button type="submit">Ask</button></form>
+    <div id="aiChat">
+      <div id="chat"><p><small>Ask me to summarize your PDF, explain a topic, or generate a photo.</small></p></div>
+      <form id="cf" class="row ai-compose"><input id="ci" placeholder="Ask something or describe a photo to generate..." /><button id="aiSend" type="submit">Send</button></form>
     </div>
   </section>
   <div id="embedHost" class="embed-host"><div id="player"></div><div id="ytPlayer" class="yt-player" hidden></div></div>

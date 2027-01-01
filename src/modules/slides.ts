@@ -35,7 +35,7 @@ export async function extractText(file: File): Promise<string> {
 }
 
 let files: SlideFile[] = load<SlideFile[]>('files', []);
-let ctxSelect: HTMLSelectElement | undefined;
+let ctxSelect: HTMLSelectElement | null = null;
 
 export function getSelectedContext(): string {
   if (!ctxSelect || ctxSelect.value === '') return '';
@@ -44,8 +44,7 @@ export function getSelectedContext(): string {
 
 export function initSlides(): void {
   const fileList = byId<HTMLUListElement>('files');
-  const ctx = byId<HTMLSelectElement>('ctx');
-  ctxSelect = ctx;
+  ctxSelect = document.getElementById('ctx') as HTMLSelectElement | null;
 
   const draw = (): void => {
     fileList.replaceChildren(
@@ -63,7 +62,9 @@ export function initSlides(): void {
         return li;
       }),
     );
-    ctx.replaceChildren(new Option('No slide', ''), ...files.map((f, i) => new Option(f.name, String(i))));
+    if (ctxSelect) {
+      ctxSelect.replaceChildren(new Option('None', ''), ...files.map((f, i) => new Option(f.name, String(i))));
+    }
   };
 
   byId<HTMLButtonElement>('addSlides').onclick = () => byId<HTMLInputElement>('add').click();

@@ -1027,3 +1027,12 @@ body:not([data-spotify='embed']) .embed-host {
   .mp-time { flex-basis: 30px; font-size: 10px; }
   .mp-pill { padding: 7px 13px; }
 }
+
+#aiChat { margin-top: 10px; }
+#aiFiles { margin-bottom: 10px; }
+.chat-msg { margin: 0 0 10px; white-space: pre-wrap; }
+.chat-msg.user { color: var(--ink); }
+.chat-msg.assistant { color: var(--ink); }
+.chat-image { display: block; width: min(100%, 520px); max-height: 520px; object-fit: cover; border-radius: 12px; border: 1px solid var(--line); margin: 8px 0; background: var(--bg); }
+.chat-image-actions { margin-top: 6px; }
+.ai-compose input { min-width: 0; }
