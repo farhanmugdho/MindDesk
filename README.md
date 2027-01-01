@@ -25,15 +25,9 @@ Built with a **TypeScript + Vite** frontend and lightweight **PHP serverless end
 
 ## Demo Video
 
-[![Watch the MindDesk demo](./Cozy%20Rainy%20Night%20Study%20Desk.png)](./MindDesk-promo.mp4)
+[![MindDesk demo video](./MindDesk-demo.gif)](./MindDesk-promo.mp4)
 
-**Watch or download:** [`MindDesk-promo.mp4`](./MindDesk-promo.mp4) · MP4 (H.264 + AAC) · 1280×720 (720p) · ~2 min 8 sec
-
-<video src="./MindDesk-promo.mp4" controls width="100%" poster="./Cozy%20Rainy%20Night%20Study%20Desk.png">
-  Your browser does not support embedded video. Open the demo directly: <a href="./MindDesk-promo.mp4">MindDesk-promo.mp4</a>
-</video>
-
-> Tip: On GitHub, use the thumbnail or the direct link above to play the video. In Markdown viewers with HTML5 video support, the inline player will play it directly.
+> The animation above plays right here in your README — it's generated directly from the full demo video. **Click the animation to watch the full-quality MP4:** [`MindDesk-promo.mp4`](./MindDesk-promo.mp4) · 1280×720 (720p) · ~2 min 8 sec.
 
 ---
 
@@ -142,7 +136,8 @@ MindDesk/
 │   └── types.ts                 # Shared types
 ├── Cozy Rainy Night Study Desk.png
 ├── Sunlit Modern Workspace by the Window.png
-├── MindDesk-promo.mp4           # Product demo video
+├── MindDesk-demo.gif            # Animated inline demo preview
+├── MindDesk-promo.mp4           # Full-quality demo video
 ├── index.html
 ├── package.json
 ├── tsconfig.json
