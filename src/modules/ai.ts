@@ -74,7 +74,7 @@ function wrapLines(text: string, maxChars = 92): string[] {
   return out;
 }
 function makeSimplePdf(title: string, body: string): Blob {
-  const lines = wrapLines(body, 92);
+  const lines = wrapLines(body, 95);
   const pages: string[][] = [];
   const linesPerPage = 46;
   for (let i = 0; i < lines.length; i += linesPerPage) pages.push(lines.slice(i, i + linesPerPage));
@@ -83,38 +83,42 @@ function makeSimplePdf(title: string, body: string): Blob {
   const add = (s: string) => { objects.push(s); return objects.length; };
   const fontObj = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
   const contentObjNums: number[] = [];
-  const pageObjNums: number[] = [];
 
-  const safeTitle = escapePdfText(cleanText(title).slice(0, 120)) || 'Easy Summary';
+  const safeTitle = escapePdfText(cleanText(title).slice(0, 110)) || 'Easy Summary';
   pages.forEach((pageLines, pageIndex) => {
-    const parts: string[] = ['BT', '1 0 0 1 50 790 Tm', '14 TL', '/F1 11 Tf'];
+    const parts: string[] = ['BT', '/F1 11 Tf', '14 TL', '1 0 0 1 50 790 Tm'];
     if (pageIndex === 0) {
-      parts.push('/F1 16 Tf', `(${safeTitle}) Tj`, '0 -24 Td', '/F1 10 Tf', `(${escapePdfText('Easy summary PDF - made by MindDesk')}) Tj`, '0 -22 Td', '/F1 11 Tf');
+      parts.push('/F1 16 Tf', `(${safeTitle}) Tj`);
+      parts.push('/F1 10 Tf', '0 -20 Td', `(${escapePdfText('Easy summary PDF - made by MindDesk')}) Tj`);
+      parts.push('/F1 11 Tf', '0 -18 Td');
     } else {
-      parts.push('/F1 10 Tf', `(${safeTitle} (cont.)) Tj`, '0 -20 Td', '/F1 11 Tf');
+      parts.push('/F1 10 Tf', `(${safeTitle} (continued)) Tj`, '/F1 11 Tf', '0 -18 Td');
     }
     for (const line of pageLines) {
       const safe = escapePdfText(line);
-      if (safe === '') { parts.push('0 -8 Td'); }
-      else { parts.push(`(${safe}) Tj`, 'T*'); }
+      if (!safe) { parts.push('0 -8 Td'); continue; }
+      if (/^(Key points:|Simple explanation:|What this document is about \(simple\):|Summary:|Overview:)/.test(line)) {
+        parts.push('/F1 12 Tf', `(${safe}) Tj`, '/F1 11 Tf', '0 -14 Td');
+      } else {
+        parts.push(`(${safe}) Tj`, '0 -14 Td');
+      }
     }
     parts.push('ET');
     const stream = parts.join('\n');
     const len = new TextEncoder().encode(stream).length;
     contentObjNums.push(add(`<< /Length ${len} >>\nstream\n${stream}\nendstream`));
-    pageObjNums.push(0);
   });
 
   const pagesObjNum = objects.length + pages.length + 1;
-  pages.forEach((_, i) => {
-    pageObjNums[i] = add(`<< /Type /Page /Parent ${pagesObjNum} 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 ${fontObj} 0 R >> >> /Contents ${contentObjNums[i]} 0 R >>`);
-  });
+  const pageObjNums = pages.map((_, i) =>
+    add(`<< /Type /Page /Parent ${pagesObjNum} 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 ${fontObj} 0 R >> >> /Contents ${contentObjNums[i]} 0 R >>`),
+  );
   const kids = pageObjNums.map((n) => `${n} 0 R`).join(' ');
   const pagesObj = add(`<< /Type /Pages /Kids [${kids}] /Count ${pageObjNums.length} >>`);
   const catalogObj = add(`<< /Type /Catalog /Pages ${pagesObj} 0 R >>`);
 
   const enc = new TextEncoder();
-  let pdf = '%PDF-1.4\n';
+  let pdf = '%PDF-1.4\n%âãÏÓ\n';
   const offsets: number[] = [0];
   for (let i = 0; i < objects.length; i++) {
     offsets.push(enc.encode(pdf).length);
@@ -125,7 +129,7 @@ function makeSimplePdf(title: string, body: string): Blob {
   pdf += '0000000000 65535 f \n';
   for (let i = 1; i < offsets.length; i++) pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
   pdf += `trailer\n<< /Size ${objects.length + 1} /Root ${catalogObj} 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`;
-  return new Blob([pdf], { type: 'application/pdf' });
+  return new Blob([enc.encode(pdf)], { type: 'application/pdf' });
 }
 
 export function initAI(): void {
