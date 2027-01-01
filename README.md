@@ -1,4 +1,4 @@
-﻿# MindDesk
+# MindDesk
 
 <p align="center">
   <img src="./Cozy%20Rainy%20Night%20Study%20Desk.png" alt="MindDesk cover" width="100%" />
