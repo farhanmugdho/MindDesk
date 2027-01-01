@@ -503,9 +503,6 @@ export function initSpotify(): void {
   const spConnect = byId<HTMLButtonElement>('spConnect');
   const spSetupHint = byId('spSetupHint');
   const spMsg = byId('spMsg');
-  const sfBtn = byId<HTMLButtonElement>('sfBtn');
-  const sfHint = byId('sfHint');
-  const su = byId<HTMLInputElement>('su');
 
   wave.replaceChildren(
     ...WAVE.map((h, i) => {
@@ -774,11 +771,11 @@ export function initSpotify(): void {
       spLiveTitle.textContent = live?.device ? `Connected — ${live.device}` : 'Connected to Spotify';
       spLiveText.textContent = live
         ? live.isPlaying
-          ? `Playing ${live.title}${live.artist ? ' — ' + live.artist : ''} · control it from the bar above or paste a link below.`
-          : `Paused on ${live.title}${live.artist ? ' — ' + live.artist : ''} · control it from the bar above or paste a link below.`
+          ? `Playing ${live.title}${live.artist ? ' — ' + live.artist : ''} · control it from the bar above.`
+          : `Paused on ${live.title}${live.artist ? ' — ' + live.artist : ''} · control it from the bar above.`
         : liveBlocked
           ? 'Spotify refused the request. Read the message below for the exact reason.'
-          : 'Start a song in the Spotify app (or paste a link below) and it appears in the bar above.';
+          : 'Start a song in the Spotify app and it appears in the bar above.';
       spLiveBtn.textContent = 'Disconnect';
       spLiveBtn.title = 'Disconnect Spotify from MindDesk';
       spSetupHint.textContent = SETUP_HINT;
@@ -791,10 +788,7 @@ export function initSpotify(): void {
     }
     if (document.activeElement !== spClientId) spClientId.value = clientId;
     spRedirect.textContent = redirectUri();
-    const sfConnected = connected;
-    sfBtn.textContent = sfConnected ? 'Play' : 'Load';
-    sfHint.textContent = '';
-    su.placeholder = '';
+
   }
 
   function render(): void {
@@ -1217,36 +1211,6 @@ export function initSpotify(): void {
       const r = await fn();
       if (r.ok || r.status === 204) {
         nudge(650);
-        return;
-      }
-      const err = await apiError(r);
-      setStatus(friendlyError(r.status, err.message, err.reason), false, 9000);
-      nudge(700);
-    } catch (e) {
-      if (e instanceof AuthMissingError) return;
-      setStatus('Could not reach Spotify. Check your connection.', false, 6000);
-    }
-  }
-
-  async function playOnSpotify(url: string): Promise<void> {
-    const match = url.match(/\/(track|episode|album|playlist|artist|show)\/([A-Za-z0-9]+)/);
-    if (!match) return;
-    const kind = match[1];
-    const id = match[2];
-    const payload =
-      kind === 'track' || kind === 'episode'
-        ? { uris: [`spotify:${kind}:${id}`] }
-        : { context_uri: `spotify:${kind}:${id}` };
-    openPlayer();
-    pauseEmbed();
-    try {
-      const r = await apiFetch('/me/player/play', { method: 'PUT', body: JSON.stringify(payload) });
-      if (r.ok || r.status === 204) {
-        setStatus('Starting on Spotify…', false, 2500);
-        nudge(800);
-        window.setTimeout(() => {
-          if (auth) nudge(600);
-        }, 2200);
         return;
       }
       const err = await apiError(r);
@@ -2901,33 +2865,7 @@ export function initSpotify(): void {
     }, 1800);
   };
 
-  const loadForm = byId<HTMLFormElement>('sf');
-  const urlInput = byId<HTMLInputElement>('su');
-  loadForm.onsubmit = (e) => {
-    e.preventDefault();
-    const url = normalizeSpotifyUrl(urlInput.value);
-    if (!url) {
-      setStatus('Paste a Spotify playlist, album, track or episode link.', false, 6000);
-      return;
-    }
-    urlInput.value = '';
-    cancelStarter();
-    if (auth) {
-      void playOnSpotify(url);
-      return;
-    }
-    queueGeneration++;
-    if (queue.some((it) => it.kind === 'youtube')) queue.length = 0;
-    let target = queue.findIndex((it) => it.kind === 'spotify' && it.url === url);
-    if (target === -1) {
-      queue.push({ kind: 'spotify', url });
-      while (queue.length > MAX_QUEUE) queue.shift();
-      target = queue.length - 1;
-    }
-    void goTo(target, true).catch(() => {
-      setStatus('Could not load the Spotify player. Check your connection and try again.', false, 8000);
-    });
-  };
+
 
   const searchForm = byId<HTMLFormElement>('qf');
   const searchInput = byId<HTMLInputElement>('sq');

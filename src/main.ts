@@ -169,8 +169,6 @@ app.innerHTML = `
         <small id="spSetupHint">Pause, skip and seek control your active Spotify app (Spotify Premium is required for playback control). Keep MindDesk open in a tab while you listen.</small>
       </details>
     </div>
-    <form id="sf" class="row"><input id="su" placeholder="" required /><button id="sfBtn" type="submit">Load</button></form>
-    <small id="sfHint"></small>
   </section>
 
   <section id="slides" class="page" hidden>
