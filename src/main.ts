@@ -133,7 +133,6 @@ app.innerHTML = `
     <p><small>Search and play songs free inside MindDesk — or connect a Spotify Premium account to mirror and control your Spotify app.</small></p>
     <div class="sp-search-head">
       <h3>Search &amp; play</h3>
-      <small>Type any song, artist or album - no Spotify Premium or login needed. Pick a result and the queue plays one song after another, adding related songs automatically when the list runs out.</small>
     </div>
     <form id="qf" class="row"><input id="sq" placeholder="Search songs, e.g. Hum Tum" autocomplete="off" /><button id="spSearchBtn" type="submit">Search</button></form>
     <div class="row">
@@ -170,9 +169,8 @@ app.innerHTML = `
         <small id="spSetupHint">Pause, skip and seek control your active Spotify app (Spotify Premium is required for playback control). Keep MindDesk open in a tab while you listen.</small>
       </details>
     </div>
-    <p><small>Or paste a Spotify playlist, album or track link to use Spotify's own player.</small></p>
-    <form id="sf" class="row"><input id="su" placeholder="Paste a Spotify playlist, album, or track link" required /><button id="sfBtn" type="submit">Load player</button></form>
-    <small id="sfHint">Paste a song or playlist link, press Load player, and the mini player follows you across every page.</small>
+    <form id="sf" class="row"><input id="su" placeholder="" required /><button id="sfBtn" type="submit">Load</button></form>
+    <small id="sfHint"></small>
   </section>
 
   <section id="slides" class="page" hidden>

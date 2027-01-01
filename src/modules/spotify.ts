@@ -792,11 +792,9 @@ export function initSpotify(): void {
     if (document.activeElement !== spClientId) spClientId.value = clientId;
     spRedirect.textContent = redirectUri();
     const sfConnected = connected;
-    sfBtn.textContent = sfConnected ? 'Play on Spotify' : 'Load player';
-    sfHint.textContent = sfConnected
-      ? 'Paste a playlist, album or track link to start it on your active Spotify device.'
-      : 'Paste a Spotify track, playlist or album link, press Load player: a single track gets related songs automatically, and the mini player follows you across every page.';
-    su.placeholder = sfConnected ? 'Paste a link to play it on your Spotify app' : 'Paste a Spotify playlist, album, or track link';
+    sfBtn.textContent = sfConnected ? 'Play' : 'Load';
+    sfHint.textContent = '';
+    su.placeholder = '';
   }
 
   function render(): void {
