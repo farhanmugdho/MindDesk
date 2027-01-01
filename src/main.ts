@@ -134,7 +134,7 @@ app.innerHTML = `
     <div class="sp-search-head">
       <h3>Search &amp; play</h3>
     </div>
-    <form id="qf" class="row"><input id="sq" placeholder="Search songs, e.g. Hum Tum" autocomplete="off" /><button id="spSearchBtn" type="submit">Search</button></form>
+    <form id="qf" class="row"><input id="sq" placeholder="Search Songs" autocomplete="off" /><button id="spSearchBtn" type="submit">Search</button></form>
     <div class="row">
       <button class="chip sp-chip" type="button" data-q="lofi study">Lo-fi study</button>
       <button class="chip sp-chip" type="button" data-q="calm songs">Calm</button>
